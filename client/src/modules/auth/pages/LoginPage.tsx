@@ -63,10 +63,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       >
         <div style={{ textAlign: 'center', marginBottom: '28px' }}>
           <h2 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--text-primary)' }}>
-            Triune Enterprise
+            TTM Message Hub
           </h2>
           <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginTop: '6px' }}>
-            Multi-tenant SaaS Architecture
+            Enterprise WhatsApp Cloud API Gateway
           </p>
         </div>
 

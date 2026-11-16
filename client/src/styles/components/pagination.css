@@ -89,12 +89,7 @@
 .pagination-nav-btn:hover:not(:disabled) {
   color: var(--text-primary);
   background-color: var(--table-row-hover);
-  border-color: #94a3b8;
-}
-
-[data-theme="dark"] .pagination-nav-btn:hover:not(:disabled),
-.dark .pagination-nav-btn:hover:not(:disabled) {
-  border-color: #64748b;
+  border-color: var(--primary-border);
 }
 
 .pagination-nav-btn:disabled {

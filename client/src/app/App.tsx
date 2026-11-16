@@ -6,6 +6,7 @@ import { AuthLayout } from '../layouts/AuthLayout';
 import { ProtectedRoute, GuestGuard } from '../guards';
 import { LoginPage } from '../modules/auth';
 import { StudentListPage } from '../modules/students';
+import { ApplicationListPage } from '../modules/applications';
 // Lazy load large Component Gallery to keep initial production bundle minimal
 const ComponentGalleryPage = lazy(() =>
   import('../modules/gallery').then((module) => ({ default: module.ComponentGalleryPage }))
@@ -55,7 +56,7 @@ export const AppContent: React.FC = () => {
   const handleLoginSuccess = (loggedInUser: AuthUser) => {
     setUser(loggedInUser);
     toast.success('Welcome back!');
-    navigate(ROUTES.DASHBOARD.STUDENTS);
+    navigate(ROUTES.DASHBOARD.APPLICATIONS);
   };
 
   if (loading) {
@@ -82,6 +83,17 @@ export const AppContent: React.FC = () => {
 
       {/* Authenticated Dashboard Routes */}
       <Route
+        path={ROUTES.DASHBOARD.APPLICATIONS}
+        element={
+          <ProtectedRoute>
+            <MainLayout user={user} onLogout={handleLogout}>
+              <ApplicationListPage />
+            </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
         path={ROUTES.DASHBOARD.STUDENTS}
         element={
           <ProtectedRoute>
@@ -106,10 +118,10 @@ export const AppContent: React.FC = () => {
       />
 
       {/* Fallback & Redirects */}
-      <Route path="/" element={<Navigate to={ROUTES.DASHBOARD.STUDENTS} replace />} />
+      <Route path="/" element={<Navigate to={ROUTES.DASHBOARD.APPLICATIONS} replace />} />
       <Route
         path="*"
-        element={<NotFoundPage onReturn={() => navigate(ROUTES.DASHBOARD.STUDENTS)} />}
+        element={<NotFoundPage onReturn={() => navigate(ROUTES.DASHBOARD.APPLICATIONS)} />}
       />
     </Routes>
   );

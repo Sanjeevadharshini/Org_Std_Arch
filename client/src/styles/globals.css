@@ -61,6 +61,11 @@
   --color-neutral: var(--neutral);
   --color-neutral-light: var(--neutral-light);
   --color-neutral-border: var(--neutral-border);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-light: var(--accent-light);
+  --color-resend: var(--btn-resend);
+  --color-resend-hover: var(--btn-resend-hover);
   --shadow-card: var(--card-shadow);
   --shadow-modal: var(--modal-shadow);
 }

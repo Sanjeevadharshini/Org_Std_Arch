@@ -24,6 +24,10 @@ export interface MultiSelectProps<T = string> {
   id?: string;
   name?: string;
   required?: boolean;
+  /**
+   * Maximum tag chips to display before collapsing into "+X more".
+   * Default is 3. Set to 0 or Infinity to display all tags without truncation.
+   */
   maxDisplayedTags?: number;
   noOptionsMessage?: string;
   loadingMessage?: string;

@@ -11,6 +11,7 @@ import { authRoutes } from './modules/auth/auth.routes.js';
 import { tenantRoutes } from './modules/tenants/tenant.routes.js';
 import { userRoutes } from './modules/users/user.routes.js';
 import { studentRoutes } from './modules/students/student.routes.js';
+import { applicationRoutes } from './modules/applications/application.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -58,6 +59,7 @@ export function createApp(): Express {
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/tenants', tenantRoutes);
   app.use('/api/v1/users', userRoutes);
+  app.use('/api/v1/applications', applicationRoutes);
   app.use('/api/v1/students', studentRoutes);
 
   // 404 Catch-all handler

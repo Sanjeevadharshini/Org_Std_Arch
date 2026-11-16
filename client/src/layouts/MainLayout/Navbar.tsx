@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useTheme } from '../../context/ThemeContext';
-import { Sun, Moon, Menu, X, LogOut, GraduationCap, Palette } from 'lucide-react';
+import { Sun, Moon, Menu, X, LogOut, KeyRound, GraduationCap, Palette } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { ROUTES } from '../../app/router/routePaths';
 import type { AuthUser } from '../../types/auth.types';
@@ -40,9 +40,9 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
         {/* Left: Brand & Tenant */}
         <div style={{ display: 'flex', alignItems: 'center' }}>
           <div className="navbar-brand">
-            <div className="navbar-logo">T</div>
+            <div className="navbar-logo">M</div>
             <div>
-              <div className="navbar-title">Triune SaaS Platform</div>
+              <div className="navbar-title">TTM Message Hub</div>
               <div className="navbar-tenant">
                 <span>Tenant:</span>
                 <span className="navbar-tenant-pill">{user?.tenantId}</span>
@@ -52,6 +52,13 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
 
           {/* Desktop Navigation Links */}
           <nav className="navbar-nav desktop-actions">
+            <NavLink
+              to={ROUTES.DASHBOARD.APPLICATIONS}
+              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+            >
+              <KeyRound size={16} />
+              <span>Applications</span>
+            </NavLink>
             <NavLink
               to={ROUTES.DASHBOARD.STUDENTS}
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
@@ -117,8 +124,8 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
             {/* Drawer Header */}
             <div className="side-drawer-header">
               <div className="navbar-brand">
-                <div className="navbar-logo">T</div>
-                <div className="navbar-title">Triune SaaS</div>
+                <div className="navbar-logo">M</div>
+                <div className="navbar-title">TTM Message Hub</div>
               </div>
               <button
                 onClick={() => setMobileMenuOpen(false)}
@@ -152,6 +159,14 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
               {/* Navigation links */}
               <nav className="side-drawer-nav">
                 <div className="side-drawer-section-title">Navigation</div>
+                <NavLink
+                  to={ROUTES.DASHBOARD.APPLICATIONS}
+                  className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <KeyRound size={18} />
+                  <span>Applications & Webhooks</span>
+                </NavLink>
                 <NavLink
                   to={ROUTES.DASHBOARD.STUDENTS}
                   className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}

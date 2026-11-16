@@ -8,10 +8,10 @@ export default defineConfig({
     react()
   ],
   server: {
-    port: 3000,
+    port: 5011,
     proxy: {
       '/api': {
-        target: 'http://localhost:5000',
+        target: 'http://localhost:5010',
         changeOrigin: true
       }
     }

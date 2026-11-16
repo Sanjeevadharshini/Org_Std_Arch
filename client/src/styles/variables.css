@@ -9,81 +9,127 @@
   --text-muted: #64748b;
   --text-inverse: #ffffff;
 
-  /* Brand / Primary */
-  --primary: #2563eb;
-  --primary-hover: #1d4ed8;
-  --primary-light: rgba(37, 99, 235, 0.1);
-  --primary-border: rgba(37, 99, 235, 0.2);
+  /* Brand / Primary (Electric Indigo / Modern High-UI) */
+  --primary: #6366f1;
+  --primary-hover: #4f46e5;
+  --primary-light: rgba(99, 102, 241, 0.1);
+  --primary-border: rgba(99, 102, 241, 0.28);
+  --primary-text: #ffffff;
+
+  /* Transparent Outline Glow Tokens */
+  --btn-outline-bg: rgba(99, 102, 241, 0.05);
+  --btn-outline-border: rgba(99, 102, 241, 0.28);
+  --btn-outline-hover-bg: rgba(99, 102, 241, 0.12);
+  --btn-outline-glow: 0 0 18px rgba(99, 102, 241, 0.25);
+
+  /* Developer & API Accent (Cyber Azure / Cyan) */
+  --accent: #0ea5e9;
+  --accent-hover: #0284c7;
+  --accent-light: rgba(14, 165, 233, 0.12);
+  --accent-border: rgba(14, 165, 233, 0.28);
+
+  /* WhatsApp Broadcasting & Delivery Progress Tokens */
+  --broadcast-sent: #6366f1;
+  --broadcast-delivered: #0ea5e9;
+  --broadcast-opened: #f59e0b;
+  --btn-resend: #f97316;
+  --btn-resend-hover: #ea580c;
 
   /* Status Colors */
-  --success: #10b981;
-  --success-hover: #059669;
-  --success-light: rgba(16, 185, 129, 0.12);
-  --success-border: rgba(16, 185, 129, 0.25);
+  --success: #0ea5e9;
+  --success-hover: #0284c7;
+  --success-light: rgba(14, 165, 233, 0.12);
+  --success-border: rgba(14, 165, 233, 0.28);
 
   --warning: #f59e0b;
   --warning-hover: #d97706;
   --warning-light: rgba(245, 158, 11, 0.12);
-  --warning-border: rgba(245, 158, 11, 0.25);
+  --warning-border: rgba(245, 158, 11, 0.28);
 
   --danger: #ef4444;
   --danger-hover: #dc2626;
   --danger-light: rgba(239, 68, 68, 0.12);
-  --danger-border: rgba(239, 68, 68, 0.25);
+  --danger-border: rgba(239, 68, 68, 0.28);
   --danger-text: #b91c1c;
 
   --info: #3b82f6;
   --info-hover: #2563eb;
-  --info-light: rgba(37, 99, 235, 0.12);
-  --info-border: rgba(37, 99, 235, 0.25);
+  --info-light: rgba(59, 130, 246, 0.12);
+  --info-border: rgba(59, 130, 246, 0.28);
 
   --neutral: #64748b;
-  --neutral-light: rgba(148, 163, 184, 0.12);
-  --neutral-border: rgba(148, 163, 184, 0.25);
+  --neutral-light: rgba(100, 116, 139, 0.12);
+  --neutral-border: rgba(100, 116, 139, 0.25);
 
   /* Controls & Borders */
   --border: #e2e8f0;
   --input-bg: #ffffff;
-  --table-header-bg: #f1f5f9;
-  --table-row-hover: #f8fafc;
+  --table-header-bg: #f8fafc;
+  --table-row-hover: #f1f5f9;
 
   /* Skeletons */
   --skeleton-bg: #e2e8f0;
   --skeleton-highlight: #f8fafc;
+  --skeleton-shimmer-base: rgba(0, 0, 0, 0.05);
+  --skeleton-shimmer-highlight: rgba(0, 0, 0, 0.12);
 
   /* Shadows & Overlays */
-  --card-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
+  --shadow-input: 0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-dropdown: 0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  --shadow-card-hover: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.05);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.04);
+  --card-shadow: 0 4px 20px -2px rgba(99, 102, 241, 0.06), 0 1px 3px 0 rgba(0, 0, 0, 0.05);
   --modal-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
-  --overlay-bg: rgba(0, 0, 0, 0.55);
+  --overlay-bg: rgba(15, 23, 42, 0.6);
 }
 
 [data-theme="dark"], .dark {
   /* Surface & Canvas */
-  --bg-page: #0b0f19;
-  --bg-surface: #111827;
+  --bg-page: #0a0d14;
+  --bg-surface: #101522;
   --color-white: #ffffff;
 
   /* Typography */
-  --text-primary: #f9fafb;
-  --text-muted: #9ca3af;
-  --text-inverse: #0b0f19;
+  --text-primary: #f8fafc;
+  --text-muted: #94a3b8;
+  --text-inverse: #0a0d14;
 
-  /* Brand / Primary */
-  --primary: #3b82f6;
-  --primary-hover: #60a5fa;
-  --primary-light: rgba(59, 130, 246, 0.15);
-  --primary-border: rgba(59, 130, 246, 0.3);
+  /* Brand / Primary (Luminous Electric Indigo) */
+  --primary: #818cf8;
+  --primary-hover: #a5b4fc;
+  --primary-light: rgba(129, 140, 248, 0.18);
+  --primary-border: rgba(129, 140, 248, 0.35);
+  --primary-text: #ffffff;
+
+  /* Transparent Outline Glow Tokens */
+  --btn-outline-bg: rgba(129, 140, 248, 0.08);
+  --btn-outline-border: rgba(129, 140, 248, 0.35);
+  --btn-outline-hover-bg: rgba(129, 140, 248, 0.2);
+  --btn-outline-glow: 0 0 24px rgba(129, 140, 248, 0.35);
+
+  /* Developer & API Accent (Cyber Azure / Cyan) */
+  --accent: #38bdf8;
+  --accent-hover: #7dd3fc;
+  --accent-light: rgba(56, 189, 248, 0.2);
+  --accent-border: rgba(56, 189, 248, 0.35);
+
+  /* WhatsApp Broadcasting & Delivery Progress Tokens */
+  --broadcast-sent: #818cf8;
+  --broadcast-delivered: #38bdf8;
+  --broadcast-opened: #fbbf24;
+  --btn-resend: #fb923c;
+  --btn-resend-hover: #f97316;
 
   /* Status Colors */
-  --success: #34d399;
-  --success-hover: #10b981;
-  --success-light: rgba(52, 211, 153, 0.15);
-  --success-border: rgba(52, 211, 153, 0.3);
+  --success: #38bdf8;
+  --success-hover: #7dd3fc;
+  --success-light: rgba(56, 189, 248, 0.18);
+  --success-border: rgba(56, 189, 248, 0.35);
 
   --warning: #fbbf24;
   --warning-hover: #f59e0b;
-  --warning-light: rgba(251, 191, 36, 0.15);
-  --warning-border: rgba(251, 191, 36, 0.3);
+  --warning-light: rgba(251, 191, 36, 0.18);
+  --warning-border: rgba(251, 191, 36, 0.35);
 
   --danger: #f87171;
   --danger-hover: #ef4444;
@@ -91,27 +137,33 @@
   --danger-border: rgba(248, 113, 113, 0.35);
   --danger-text: #fca5a5;
 
-  --info: #60a5fa;
-  --info-hover: #93c5fd;
-  --info-light: rgba(96, 165, 250, 0.15);
-  --info-border: rgba(96, 165, 250, 0.3);
+  --info: #818cf8;
+  --info-hover: #a5b4fc;
+  --info-light: rgba(129, 140, 248, 0.18);
+  --info-border: rgba(129, 140, 248, 0.35);
 
   --neutral: #94a3b8;
   --neutral-light: rgba(148, 163, 184, 0.15);
   --neutral-border: rgba(148, 163, 184, 0.3);
 
   /* Controls & Borders */
-  --border: #334155;
-  --input-bg: #1e293b;
-  --table-header-bg: #1e293b;
-  --table-row-hover: #263347;
+  --border: #1e293b;
+  --input-bg: #141b2d;
+  --table-header-bg: #141b2d;
+  --table-row-hover: #1b243b;
 
   /* Skeletons */
-  --skeleton-bg: #1e293b;
-  --skeleton-highlight: #334155;
+  --skeleton-bg: #141b2d;
+  --skeleton-highlight: #1e293b;
+  --skeleton-shimmer-base: rgba(255, 255, 255, 0.04);
+  --skeleton-shimmer-highlight: rgba(255, 255, 255, 0.11);
 
   /* Shadows & Overlays */
-  --card-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -2px rgba(0, 0, 0, 0.4);
-  --modal-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
-  --overlay-bg: rgba(0, 0, 0, 0.75);
+  --shadow-input: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-dropdown: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.35);
+  --shadow-card-hover: 0 10px 15px -3px rgba(0, 0, 0, 0.45), 0 4px 6px -4px rgba(0, 0, 0, 0.3);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
+  --card-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.5), 0 0 15px rgba(129, 140, 248, 0.05);
+  --modal-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.85);
+  --overlay-bg: rgba(0, 0, 0, 0.8);
 }

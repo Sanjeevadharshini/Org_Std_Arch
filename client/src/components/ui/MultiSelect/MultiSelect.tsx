@@ -243,8 +243,9 @@ export function MultiSelect<T = string>({
   const activeDescendantId =
     highlightedIndex >= 0 ? `${selectId}-opt-${highlightedIndex}` : undefined;
 
-  const visibleTags = selectedOptions.slice(0, maxDisplayedTags);
-  const overflowCount = selectedOptions.length - maxDisplayedTags;
+  const showAllTags = maxDisplayedTags === 0 || maxDisplayedTags === Infinity || maxDisplayedTags === -1;
+  const visibleTags = showAllTags ? selectedOptions : selectedOptions.slice(0, maxDisplayedTags);
+  const overflowCount = showAllTags ? 0 : selectedOptions.length - maxDisplayedTags;
 
   return (
     <div className={cn('input-group multi-select-wrapper', className)} ref={containerRef}>

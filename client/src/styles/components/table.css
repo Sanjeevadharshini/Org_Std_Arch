@@ -94,12 +94,7 @@
 .table-action-btn:hover {
   background-color: var(--table-row-hover);
   color: var(--text-primary);
-  border-color: #94a3b8;
-}
-
-[data-theme="dark"] .table-action-btn:hover,
-.dark .table-action-btn:hover {
-  border-color: #64748b;
+  border-color: var(--primary-border);
 }
 
 .table-action-btn-danger:hover {
