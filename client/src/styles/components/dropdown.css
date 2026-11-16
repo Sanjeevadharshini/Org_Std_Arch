@@ -1,0 +1,208 @@
+/* ==========================================================================
+   Searchable Dropdown Combobox
+   ========================================================================== */
+.searchable-select {
+  position: relative;
+  width: 100%;
+}
+
+.select-trigger {
+  width: 100%;
+  height: 40px;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  background-color: var(--input-bg);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.select-trigger:focus,
+.select-trigger-open {
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px var(--primary-light) !important;
+}
+
+.select-trigger:hover:not(:disabled) {
+  border-color: #94a3b8;
+}
+
+[data-theme="dark"] .select-trigger:hover:not(:disabled),
+.dark .select-trigger:hover:not(:disabled) {
+  border-color: #64748b;
+}
+
+.select-trigger-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  background-color: var(--table-row-hover);
+}
+
+.select-value-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.select-placeholder {
+  color: var(--text-muted);
+}
+
+.select-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+}
+
+.select-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 0;
+  margin: 0;
+  transition: all 0.15s ease;
+  line-height: 1;
+}
+
+.select-clear-btn:hover {
+  color: var(--text-primary);
+  background-color: var(--table-row-hover);
+}
+
+.select-chevron {
+  color: var(--text-muted);
+  transition: transform 0.2s ease;
+}
+
+.select-chevron-rotate {
+  transform: rotate(180deg);
+}
+
+.select-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  z-index: 50;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+  animation: fadeIn 0.15s ease;
+}
+
+.select-search-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background-color: var(--table-header-bg);
+}
+
+.select-search-icon {
+  color: var(--text-muted);
+  margin-right: 8px;
+  flex-shrink: 0;
+}
+
+.select-search-input {
+  width: 100%;
+  border: none;
+  background: transparent;
+  outline: none;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.select-search-clear {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+}
+
+.select-options-list {
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.select-empty {
+  padding: 16px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 12px;
+  border-radius: 6px;
+  font-size: 13.5px;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+
+.select-option-highlighted {
+  background-color: var(--table-row-hover);
+}
+
+.select-option-selected {
+  font-weight: 600;
+  color: var(--primary);
+  background-color: var(--primary-light);
+}
+
+.select-option-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.select-option-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.select-option-label {
+  font-size: 13px;
+}
+
+.select-option-sublabel {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.select-option-check {
+  color: var(--primary);
+  flex-shrink: 0;
+}

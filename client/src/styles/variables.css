@@ -1,0 +1,117 @@
+:root {
+  /* Surface & Canvas */
+  --bg-page: #f8fafc;
+  --bg-surface: #ffffff;
+  --color-white: #ffffff;
+
+  /* Typography */
+  --text-primary: #0f172a;
+  --text-muted: #64748b;
+  --text-inverse: #ffffff;
+
+  /* Brand / Primary */
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --primary-light: rgba(37, 99, 235, 0.1);
+  --primary-border: rgba(37, 99, 235, 0.2);
+
+  /* Status Colors */
+  --success: #10b981;
+  --success-hover: #059669;
+  --success-light: rgba(16, 185, 129, 0.12);
+  --success-border: rgba(16, 185, 129, 0.25);
+
+  --warning: #f59e0b;
+  --warning-hover: #d97706;
+  --warning-light: rgba(245, 158, 11, 0.12);
+  --warning-border: rgba(245, 158, 11, 0.25);
+
+  --danger: #ef4444;
+  --danger-hover: #dc2626;
+  --danger-light: rgba(239, 68, 68, 0.12);
+  --danger-border: rgba(239, 68, 68, 0.25);
+  --danger-text: #b91c1c;
+
+  --info: #3b82f6;
+  --info-hover: #2563eb;
+  --info-light: rgba(37, 99, 235, 0.12);
+  --info-border: rgba(37, 99, 235, 0.25);
+
+  --neutral: #64748b;
+  --neutral-light: rgba(148, 163, 184, 0.12);
+  --neutral-border: rgba(148, 163, 184, 0.25);
+
+  /* Controls & Borders */
+  --border: #e2e8f0;
+  --input-bg: #ffffff;
+  --table-header-bg: #f1f5f9;
+  --table-row-hover: #f8fafc;
+
+  /* Skeletons */
+  --skeleton-bg: #e2e8f0;
+  --skeleton-highlight: #f8fafc;
+
+  /* Shadows & Overlays */
+  --card-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.05), 0 1px 2px -1px rgba(0, 0, 0, 0.05);
+  --modal-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  --overlay-bg: rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="dark"], .dark {
+  /* Surface & Canvas */
+  --bg-page: #0b0f19;
+  --bg-surface: #111827;
+  --color-white: #ffffff;
+
+  /* Typography */
+  --text-primary: #f9fafb;
+  --text-muted: #9ca3af;
+  --text-inverse: #0b0f19;
+
+  /* Brand / Primary */
+  --primary: #3b82f6;
+  --primary-hover: #60a5fa;
+  --primary-light: rgba(59, 130, 246, 0.15);
+  --primary-border: rgba(59, 130, 246, 0.3);
+
+  /* Status Colors */
+  --success: #34d399;
+  --success-hover: #10b981;
+  --success-light: rgba(52, 211, 153, 0.15);
+  --success-border: rgba(52, 211, 153, 0.3);
+
+  --warning: #fbbf24;
+  --warning-hover: #f59e0b;
+  --warning-light: rgba(251, 191, 36, 0.15);
+  --warning-border: rgba(251, 191, 36, 0.3);
+
+  --danger: #f87171;
+  --danger-hover: #ef4444;
+  --danger-light: rgba(248, 113, 113, 0.18);
+  --danger-border: rgba(248, 113, 113, 0.35);
+  --danger-text: #fca5a5;
+
+  --info: #60a5fa;
+  --info-hover: #93c5fd;
+  --info-light: rgba(96, 165, 250, 0.15);
+  --info-border: rgba(96, 165, 250, 0.3);
+
+  --neutral: #94a3b8;
+  --neutral-light: rgba(148, 163, 184, 0.15);
+  --neutral-border: rgba(148, 163, 184, 0.3);
+
+  /* Controls & Borders */
+  --border: #334155;
+  --input-bg: #1e293b;
+  --table-header-bg: #1e293b;
+  --table-row-hover: #263347;
+
+  /* Skeletons */
+  --skeleton-bg: #1e293b;
+  --skeleton-highlight: #334155;
+
+  /* Shadows & Overlays */
+  --card-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -2px rgba(0, 0, 0, 0.4);
+  --modal-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+  --overlay-bg: rgba(0, 0, 0, 0.75);
+}

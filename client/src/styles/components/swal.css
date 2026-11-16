@@ -1,0 +1,30 @@
+/* ==========================================================================
+   SweetAlert2 Theming (Matches custom CSS tokens)
+   ========================================================================== */
+.swal2-popup {
+  background: var(--bg-surface) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 12px !important;
+  box-shadow: var(--modal-shadow) !important;
+}
+
+.swal2-title {
+  color: var(--text-primary) !important;
+}
+
+.swal2-html-container {
+  color: var(--text-muted) !important;
+}
+
+.swal2-confirm {
+  background-color: var(--primary) !important;
+  color: var(--color-white) !important;
+  border-radius: 8px !important;
+}
+
+.swal2-cancel {
+  background-color: var(--neutral) !important;
+  color: var(--color-white) !important;
+  border-radius: 8px !important;
+}
