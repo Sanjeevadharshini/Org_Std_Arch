@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useTheme } from '../../context/ThemeContext';
-import { Sun, Moon, Menu, X, LogOut, KeyRound, GraduationCap, Palette } from 'lucide-react';
+import { Sun, Moon, Menu, X, LogOut, KeyRound, Palette, Activity, Users, MessageSquareCode } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { ROUTES } from '../../app/router/routePaths';
 import type { AuthUser } from '../../types/auth.types';
@@ -14,6 +14,8 @@ interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
   const { theme, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+  const canManageUsers = isSuperAdmin || user?.role === 'TENANT_ADMIN';
 
   const handleSignOutClick = async () => {
     const result = await Swal.fire({
@@ -59,20 +61,40 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
               <KeyRound size={16} />
               <span>Applications</span>
             </NavLink>
+            {canManageUsers && (
+              <NavLink
+                to={ROUTES.DASHBOARD.USERS}
+                className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+              >
+                <Users size={16} />
+                <span>Users</span>
+              </NavLink>
+            )}
             <NavLink
-              to={ROUTES.DASHBOARD.STUDENTS}
+              to={ROUTES.DASHBOARD.TEMPLATES}
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
             >
-              <GraduationCap size={16} />
-              <span>Students</span>
+              <MessageSquareCode size={16} />
+              <span>Templates</span>
             </NavLink>
-            <NavLink
-              to={ROUTES.DASHBOARD.GALLERY}
-              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-            >
-              <Palette size={16} />
-              <span>UI Gallery</span>
-            </NavLink>
+            {isSuperAdmin && (
+              <>
+                <NavLink
+                  to={ROUTES.DASHBOARD.META_HEALTH}
+                  className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+                >
+                  <Activity size={16} />
+                  <span>Account Health</span>
+                </NavLink>
+                <NavLink
+                  to={ROUTES.DASHBOARD.GALLERY}
+                  className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+                >
+                  <Palette size={16} />
+                  <span>UI Gallery</span>
+                </NavLink>
+              </>
+            )}
           </nav>
         </div>
 
@@ -167,22 +189,44 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
                   <KeyRound size={18} />
                   <span>Applications & Webhooks</span>
                 </NavLink>
+                {canManageUsers && (
+                  <NavLink
+                    to={ROUTES.DASHBOARD.USERS}
+                    className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    <Users size={18} />
+                    <span>Team & Users</span>
+                  </NavLink>
+                )}
                 <NavLink
-                  to={ROUTES.DASHBOARD.STUDENTS}
+                  to={ROUTES.DASHBOARD.TEMPLATES}
                   className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}
                   onClick={() => setMobileMenuOpen(false)}
                 >
-                  <GraduationCap size={18} />
-                  <span>Student Directory</span>
+                  <MessageSquareCode size={18} />
+                  <span>Templates & Live Testing</span>
                 </NavLink>
-                <NavLink
-                  to={ROUTES.DASHBOARD.GALLERY}
-                  className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}
-                  onClick={() => setMobileMenuOpen(false)}
-                >
-                  <Palette size={18} />
-                  <span>UI Gallery (Components)</span>
-                </NavLink>
+                {isSuperAdmin && (
+                  <>
+                    <NavLink
+                      to={ROUTES.DASHBOARD.META_HEALTH}
+                      className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}
+                      onClick={() => setMobileMenuOpen(false)}
+                    >
+                      <Activity size={18} />
+                      <span>Meta Account Health</span>
+                    </NavLink>
+                    <NavLink
+                      to={ROUTES.DASHBOARD.GALLERY}
+                      className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}
+                      onClick={() => setMobileMenuOpen(false)}
+                    >
+                      <Palette size={18} />
+                      <span>UI Gallery (Components)</span>
+                    </NavLink>
+                  </>
+                )}
               </nav>
             </div>
 

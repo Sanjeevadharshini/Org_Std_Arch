@@ -54,11 +54,21 @@ export class AuthService {
       throw new UnauthorizedError('Invalid email or password.');
     }
 
+    if (!data.tenantSlug && user.tenantId !== 'system_root') {
+      const tenant = await this.tenantRepo.findById(user.tenantId);
+      if (tenant && tenant.status !== 'active') {
+        throw new UnauthorizedError('Tenant account is not active.');
+      }
+    }
+
     const payload: AuthUserPayload = {
       userId: user._id.toString(),
       tenantId: user.tenantId,
       email: user.email,
-      role: user.role
+      role: user.role,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      assignedApplications: user.assignedApplications || []
     };
 
     const accessToken = signAccessToken(payload, {

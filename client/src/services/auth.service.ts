@@ -16,6 +16,9 @@ export const authService = {
     localStorage.setItem('triune_refresh_token', data.tokens.refreshToken);
     localStorage.setItem('triune_user', JSON.stringify(data.user));
 
+    // Notify all active listeners of session update
+    window.dispatchEvent(new CustomEvent('auth:session-changed'));
+
     return data;
   },
 
@@ -30,6 +33,7 @@ export const authService = {
       localStorage.removeItem('triune_access_token');
       localStorage.removeItem('triune_refresh_token');
       localStorage.removeItem('triune_user');
+      window.dispatchEvent(new CustomEvent('auth:session-changed'));
     }
   },
 

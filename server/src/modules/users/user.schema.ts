@@ -33,9 +33,13 @@ const userSchema = new Schema<UserDocument>(
     lastName: { type: String, required: true, trim: true },
     role: {
       type: String,
-      enum: ['SUPER_ADMIN', 'TENANT_ADMIN', 'STAFF', 'USER'],
+      enum: ['SUPER_ADMIN', 'TENANT_ADMIN', 'USER'],
       default: 'USER',
       index: true
+    },
+    assignedApplications: {
+      type: [String],
+      default: []
     },
     isActive: { type: Boolean, default: true, index: true },
     isDeleted: { type: Boolean, default: false, index: true },
@@ -47,8 +51,8 @@ const userSchema = new Schema<UserDocument>(
   }
 );
 
-// Compound indexes
-userSchema.index({ tenantId: 1, email: 1 }, { unique: true });
+// Unique email globally across the platform
+userSchema.index({ email: 1 }, { unique: true });
 userSchema.index({ 'sessions.refreshTokenHash': 1 });
 
 export const UserModel = model<UserDocument>('User', userSchema);

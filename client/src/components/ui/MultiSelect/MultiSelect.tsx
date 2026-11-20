@@ -248,7 +248,11 @@ export function MultiSelect<T = string>({
   const overflowCount = showAllTags ? 0 : selectedOptions.length - maxDisplayedTags;
 
   return (
-    <div className={cn('input-group multi-select-wrapper', className)} ref={containerRef}>
+    <div
+      className={cn('input-group multi-select-wrapper', isOpen && 'multi-select-open', className)}
+      ref={containerRef}
+      style={isOpen ? { position: 'relative', zIndex: 1000 } : undefined}
+    >
       {/* Label */}
       {label && (
         <label id={labelId} htmlFor={selectId} className="input-label">
@@ -257,7 +261,7 @@ export function MultiSelect<T = string>({
       )}
 
       {/* Combobox Trigger */}
-      <div className="relative w-full">
+      <div className="relative w-full" style={isOpen ? { position: 'relative', zIndex: 1001 } : undefined}>
         <button
           ref={triggerRef}
           type="button"

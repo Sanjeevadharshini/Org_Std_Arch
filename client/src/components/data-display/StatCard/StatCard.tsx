@@ -16,6 +16,7 @@ export interface StatCardProps {
   description?: string;
   className?: string;
   loading?: boolean;
+  compact?: boolean;
 }
 
 export const StatCard: React.FC<StatCardProps> = ({
@@ -25,8 +26,21 @@ export const StatCard: React.FC<StatCardProps> = ({
   trend,
   description,
   className,
-  loading = false
+  loading = false,
+  compact = false
 }) => {
+  if (compact) {
+    return (
+      <div className={cn('stat-card stat-card-compact', className)}>
+        <div className="stat-card-body">
+          <div className="stat-value">{loading ? '...' : value}</div>
+          <span className="stat-title">{title}</span>
+        </div>
+        {icon && <div className="stat-icon-wrapper">{icon}</div>}
+      </div>
+    );
+  }
+
   return (
     <div className={cn('stat-card', className)}>
       <div className="stat-card-header">

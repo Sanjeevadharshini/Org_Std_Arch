@@ -16,7 +16,14 @@ const envSchema = z.object({
   RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().default(15),
   RATE_LIMIT_MAX_REQUESTS: z.coerce.number().default(100),
   AUTH_RATE_LIMIT_WINDOW_MINUTES: z.coerce.number().default(15),
-  AUTH_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().default(20)
+  AUTH_RATE_LIMIT_MAX_REQUESTS: z.coerce.number().default(20),
+  // Meta WhatsApp Cloud API
+  META_GRAPH_VERSION: z.string().default('v21.0'),
+  META_APP_ID: z.string().default('1128599386214296'),
+  DEFAULT_WABA_ID: z.string().default('2119684115586236'),
+  DEFAULT_PHONE_NUMBER_ID: z.string().default('1319986831209104'),
+  META_ACCESS_TOKEN: z.string().default(''),
+  META_WEBHOOK_VERIFY_TOKEN: z.string().default('ttm_whatsapp_verify_token_2026')
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -42,5 +49,11 @@ export const env = {
   RATE_LIMIT_WINDOW_MINUTES: parsed.data.RATE_LIMIT_WINDOW_MINUTES,
   RATE_LIMIT_MAX_REQUESTS: parsed.data.RATE_LIMIT_MAX_REQUESTS,
   AUTH_RATE_LIMIT_WINDOW_MINUTES: parsed.data.AUTH_RATE_LIMIT_WINDOW_MINUTES,
-  AUTH_RATE_LIMIT_MAX_REQUESTS: parsed.data.AUTH_RATE_LIMIT_MAX_REQUESTS
+  AUTH_RATE_LIMIT_MAX_REQUESTS: parsed.data.AUTH_RATE_LIMIT_MAX_REQUESTS,
+  META_GRAPH_VERSION: parsed.data.META_GRAPH_VERSION,
+  META_APP_ID: parsed.data.META_APP_ID,
+  DEFAULT_WABA_ID: parsed.data.DEFAULT_WABA_ID,
+  DEFAULT_PHONE_NUMBER_ID: parsed.data.DEFAULT_PHONE_NUMBER_ID,
+  META_ACCESS_TOKEN: parsed.data.META_ACCESS_TOKEN,
+  META_WEBHOOK_VERIFY_TOKEN: parsed.data.META_WEBHOOK_VERIFY_TOKEN
 };

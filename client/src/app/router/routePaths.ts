@@ -14,8 +14,6 @@ export const ROUTES = {
     TEMPLATES: '/templates',
     BOT_STUDIO: '/bot-studio',
     BROADCASTING: '/broadcasting',
-    // Kept temporarily for reference until WhatsApp modules are verified
-    STUDENTS: '/students',
     GALLERY: '/ui-gallery'
   }
 } as const;

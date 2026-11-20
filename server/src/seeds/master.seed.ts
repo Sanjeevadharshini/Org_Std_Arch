@@ -1,6 +1,5 @@
 import { connectDatabase, disconnectDatabase } from '../core/database/connection.js';
 import { env } from '../config/env.js';
-import { seedDefaultTenant } from './tenant.seed.js';
 import { seedUsers } from './user.seed.js';
 
 async function runMasterSeed() {
@@ -12,18 +11,13 @@ async function runMasterSeed() {
   try {
     await connectDatabase({ uri: env.MONGO_URI });
 
-    // Step 1: Seed default demonstration tenant
-    const defaultTenant = await seedDefaultTenant();
-
-    // Step 2: Seed default users (Super Admin, Tenant Admin, Staff)
-    await seedUsers(defaultTenant._id.toString());
+    // Seed ONLY Global Super Admin (Project Owner)
+    await seedUsers();
 
     console.log('==============================================');
     console.log('✅ Master Database Seeding Completed Successfully!');
     console.log('Default credentials for testing:');
-    console.log('  1. Super Admin:  superadmin@triune.com / Admin@123');
-    console.log('  2. Tenant Admin: admin@triunedemo.com / Admin@123 (Tenant: triune-demo)');
-    console.log('  3. Staff User:   staff@triunedemo.com / Admin@123 (Tenant: triune-demo)');
+    console.log('  🛡️ Super Admin: superadmin@triune.com / Admin@123');
     console.log('==============================================');
   } catch (error) {
     console.error('❌ Master Seeding failed:', error);

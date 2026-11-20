@@ -1,4 +1,4 @@
-export type UserRole = 'SUPER_ADMIN' | 'TENANT_ADMIN' | 'STAFF' | 'USER';
+export type UserRole = 'SUPER_ADMIN' | 'TENANT_ADMIN' | 'USER';
 
 export type ClientPlatform = 'web' | 'mobile';
 
@@ -18,6 +18,7 @@ export interface IUser {
   firstName: string;
   lastName: string;
   role: UserRole;
+  assignedApplications?: string[];
   isActive: boolean;
   sessions?: IUserSession[];
   createdAt: Date;
@@ -35,4 +36,7 @@ export interface AuthUserPayload {
   tenantId: string;
   email: string;
   role: UserRole;
+  firstName?: string;
+  lastName?: string;
+  assignedApplications?: string[];
 }

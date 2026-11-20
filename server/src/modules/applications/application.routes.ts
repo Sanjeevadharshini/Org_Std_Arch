@@ -16,63 +16,63 @@ const controller = new ApplicationController();
 // All application routes require authentication
 router.use(authenticate);
 
-// Create application: Tenant Admin, Staff
+// Create application: Super Admin Only
 router.post(
   '/',
-  requireRole('TENANT_ADMIN', 'STAFF'),
+  requireRole('SUPER_ADMIN'),
   validate({ body: createApplicationSchema }),
   (req, res, next) => controller.create(req, res, next)
 );
 
-// List applications: Tenant Admin, Staff, User
+// List applications: Super Admin, Tenant Admin, Staff, User
 router.get(
   '/',
-  requireRole('TENANT_ADMIN', 'STAFF', 'USER'),
+  requireRole('SUPER_ADMIN', 'TENANT_ADMIN', 'STAFF', 'USER'),
   validate({ query: queryApplicationSchema }),
   (req, res, next) => controller.list(req, res, next)
 );
 
-// Get application by ID
+// Get application by ID: Super Admin, Tenant Admin, Staff, User
 router.get(
   '/:id',
-  requireRole('TENANT_ADMIN', 'STAFF', 'USER'),
+  requireRole('SUPER_ADMIN', 'TENANT_ADMIN', 'STAFF', 'USER'),
   (req, res, next) => controller.getById(req, res, next)
 );
 
-// Update application
+// Update application: Super Admin Only
 router.patch(
   '/:id',
-  requireRole('TENANT_ADMIN', 'STAFF'),
+  requireRole('SUPER_ADMIN'),
   validate({ body: updateApplicationSchema }),
   (req, res, next) => controller.update(req, res, next)
 );
 
-// Regenerate API Key
+// Regenerate API Key: Super Admin Only
 router.post(
   '/:id/regenerate-key',
-  requireRole('TENANT_ADMIN'),
+  requireRole('SUPER_ADMIN'),
   (req, res, next) => controller.regenerateApiKey(req, res, next)
 );
 
-// Regenerate Webhook Secret
+// Regenerate Webhook Secret: Super Admin Only
 router.post(
   '/:id/regenerate-secret',
-  requireRole('TENANT_ADMIN'),
+  requireRole('SUPER_ADMIN'),
   (req, res, next) => controller.regenerateWebhookSecret(req, res, next)
 );
 
-// Webhook Ping Test
+// Webhook Ping Test: Accessible to all roles
 router.post(
   '/:id/ping',
-  requireRole('TENANT_ADMIN', 'STAFF'),
+  requireRole('SUPER_ADMIN', 'TENANT_ADMIN', 'STAFF', 'USER'),
   validate({ body: pingTestSchema }),
   (req, res, next) => controller.pingTest(req, res, next)
 );
 
-// Delete application
+// Delete application: Super Admin Only
 router.delete(
   '/:id',
-  requireRole('TENANT_ADMIN'),
+  requireRole('SUPER_ADMIN'),
   (req, res, next) => controller.delete(req, res, next)
 );
 

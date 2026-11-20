@@ -10,8 +10,10 @@ import { NotFoundError } from './utils/errors.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { tenantRoutes } from './modules/tenants/tenant.routes.js';
 import { userRoutes } from './modules/users/user.routes.js';
-import { studentRoutes } from './modules/students/student.routes.js';
 import { applicationRoutes } from './modules/applications/application.routes.js';
+import { metaHealthRoutes } from './modules/meta-health/meta-health.routes.js';
+import { templateRoutes } from './modules/templates/template.routes.js';
+import { messageRoutes } from './modules/messages/message.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -60,7 +62,9 @@ export function createApp(): Express {
   app.use('/api/v1/tenants', tenantRoutes);
   app.use('/api/v1/users', userRoutes);
   app.use('/api/v1/applications', applicationRoutes);
-  app.use('/api/v1/students', studentRoutes);
+  app.use('/api/v1/meta-health', metaHealthRoutes);
+  app.use('/api/v1/templates', templateRoutes);
+  app.use('/api/v1/messages', messageRoutes);
 
   // 404 Catch-all handler
   app.use((_req, _res, next) => {

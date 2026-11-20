@@ -4,6 +4,7 @@ import { ApplicationDocument } from './application.schema.js';
 import { CreateApplicationInput, UpdateApplicationInput } from './application.types.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { PaginatedResult, QueryOptions } from '../../core/database/base-tenant.repository.js';
+import { TemplateService } from '../templates/template.service.js';
 
 export interface PingResult {
   success: boolean;
@@ -14,6 +15,8 @@ export interface PingResult {
 }
 
 export class ApplicationService {
+  private readonly templateService = new TemplateService();
+
   constructor(private readonly appRepo: ApplicationRepository = new ApplicationRepository()) {}
 
   private generateSlug(name: string): string {
@@ -44,7 +47,7 @@ export class ApplicationService {
     const apiKey = this.generateApiKey();
     const webhookSecret = this.generateWebhookSecret();
 
-    return this.appRepo.create({
+    const created = await this.appRepo.create({
       name: input.name,
       appId,
       apiKey,
@@ -57,10 +60,18 @@ export class ApplicationService {
         'messages.read',
         'messages.failed'
       ],
+      templateKeywords: input.templateKeywords || [],
       rateLimitPerMinute: input.rateLimitPerMinute || 120,
       isActive: true,
       lastPingStatus: 'pending'
     });
+
+    // Auto-link existing Meta templates matching this application's keywords
+    if (created.templateKeywords && created.templateKeywords.length > 0) {
+      await this.templateService.reTagTemplatesForApplication(created.appId, created.templateKeywords);
+    }
+
+    return created;
   }
 
   public async getApplicationById(id: string): Promise<ApplicationDocument> {
@@ -72,13 +83,17 @@ export class ApplicationService {
   }
 
   public async listApplications(
-    filter: { search?: string; isActive?: boolean } = {},
+    filter: { search?: string; isActive?: boolean; appIds?: string[] } = {},
     options: QueryOptions = {}
   ): Promise<PaginatedResult<ApplicationDocument>> {
     const queryFilter: Record<string, unknown> = {};
 
     if (filter.isActive !== undefined) {
       queryFilter.isActive = filter.isActive;
+    }
+
+    if (filter.appIds !== undefined) {
+      queryFilter.appId = { $in: filter.appIds };
     }
 
     if (filter.search) {
@@ -98,6 +113,11 @@ export class ApplicationService {
     if (!updated) {
       throw new NotFoundError('Application');
     }
+
+    if (input.templateKeywords && input.templateKeywords.length > 0) {
+      await this.templateService.reTagTemplatesForApplication(updated.appId, input.templateKeywords);
+    }
+
     return updated;
   }
 

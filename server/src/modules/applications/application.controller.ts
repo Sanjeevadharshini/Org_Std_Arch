@@ -26,10 +26,19 @@ export class ApplicationController {
   public async list(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { page, limit, sortBy, sortOrder, search, isActive } = req.query;
+
+      let allowedAppIds: string[] | undefined;
+      if (req.user?.role === 'USER') {
+        allowedAppIds = req.user.assignedApplications || [];
+      } else if (req.user?.role === 'TENANT_ADMIN' && req.user.assignedApplications && req.user.assignedApplications.length > 0) {
+        allowedAppIds = req.user.assignedApplications;
+      }
+
       const result = await this.appService.listApplications(
         {
           search: search as string,
-          isActive: isActive !== undefined ? isActive === 'true' : undefined
+          isActive: typeof isActive === 'boolean' ? isActive : undefined,
+          appIds: allowedAppIds
         },
         {
           page: Number(page) || 1,

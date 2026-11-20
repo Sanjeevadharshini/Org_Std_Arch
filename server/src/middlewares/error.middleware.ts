@@ -28,11 +28,14 @@ export function errorMiddleware(
   } else if (err instanceof ZodError) {
     statusCode = 400;
     code = 'VALIDATION_ERROR';
-    message = 'Request validation failed.';
     details = err.errors.map((e) => ({
       field: e.path.join('.'),
       message: e.message
     }));
+    const formattedDetails = details
+      .map((d) => (d.field ? `${d.field}: ${d.message}` : d.message))
+      .join('; ');
+    message = formattedDetails ? `Validation failed: ${formattedDetails}` : 'Request validation failed.';
   } else if (typeof err === 'object' && err !== null && 'code' in err && (err as { code: number }).code === 11000) {
     statusCode = 409;
     code = 'DUPLICATE_KEY';
@@ -62,7 +65,8 @@ export function errorMiddleware(
       requestId,
       method: req.method,
       url: req.originalUrl,
-      statusCode
+      statusCode,
+      ...(details ? { details } : {})
     });
   }
 

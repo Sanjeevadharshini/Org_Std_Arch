@@ -15,6 +15,7 @@ export interface IApplication {
   callbackUrl?: string;
   description?: string;
   subscribedEvents: ApplicationEvent[];
+  templateKeywords?: string[];
   isActive: boolean;
   rateLimitPerMinute: number;
   lastPingStatus?: 'success' | 'failed' | 'pending';
@@ -29,6 +30,7 @@ export interface CreateApplicationInput {
   callbackUrl?: string;
   description?: string;
   subscribedEvents?: ApplicationEvent[];
+  templateKeywords?: string[];
   rateLimitPerMinute?: number;
 }
 
@@ -37,6 +39,7 @@ export interface UpdateApplicationInput {
   callbackUrl?: string;
   description?: string;
   subscribedEvents?: ApplicationEvent[];
+  templateKeywords?: string[];
   isActive?: boolean;
   rateLimitPerMinute?: number;
 }

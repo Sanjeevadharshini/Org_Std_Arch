@@ -52,10 +52,11 @@ export abstract class BaseTenantRepository<T extends BaseTenantDocument> {
   }
 
   public async findById(id: string, options?: { session?: ClientSession }): Promise<T | null> {
+    const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
     const query = this.model.findOne({
       _id: id,
-      tenantId,
+      ...(isSuper ? {} : { tenantId }),
       isDeleted: { $ne: true }
     } as FilterQuery<T>);
 
@@ -66,15 +67,17 @@ export abstract class BaseTenantRepository<T extends BaseTenantDocument> {
   }
 
   public async findOne(filter: FilterQuery<T>): Promise<T | null> {
+    const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
     return this.model.findOne({
       ...filter,
-      tenantId,
+      ...(isSuper ? {} : { tenantId }),
       isDeleted: { $ne: true }
     } as FilterQuery<T>).exec();
   }
 
   public async find(filter: FilterQuery<T> = {}, options: QueryOptions = {}): Promise<PaginatedResult<T>> {
+    const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
     const page = Math.max(1, options.page ?? 1);
     const limit = Math.min(100, Math.max(1, options.limit ?? 10));
@@ -86,7 +89,7 @@ export abstract class BaseTenantRepository<T extends BaseTenantDocument> {
 
     const scopedFilter = {
       ...filter,
-      tenantId,
+      ...(isSuper ? {} : { tenantId }),
       isDeleted: { $ne: true }
     } as FilterQuery<T>;
 
@@ -109,13 +112,14 @@ export abstract class BaseTenantRepository<T extends BaseTenantDocument> {
     update: UpdateQuery<T>,
     options?: { session?: ClientSession }
   ): Promise<T | null> {
+    const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
     const userId = this.getUserId();
 
     const query = this.model.findOneAndUpdate(
       {
         _id: id,
-        tenantId,
+        ...(isSuper ? {} : { tenantId }),
         isDeleted: { $ne: true }
       } as FilterQuery<T>,
       {
@@ -136,13 +140,14 @@ export abstract class BaseTenantRepository<T extends BaseTenantDocument> {
     deletedBy?: string,
     options?: { session?: ClientSession }
   ): Promise<T | null> {
+    const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
     const userId = deletedBy ?? this.getUserId();
 
     const query = this.model.findOneAndUpdate(
       {
         _id: id,
-        tenantId,
+        ...(isSuper ? {} : { tenantId }),
         isDeleted: { $ne: true }
       } as FilterQuery<T>,
       {
@@ -160,19 +165,21 @@ export abstract class BaseTenantRepository<T extends BaseTenantDocument> {
   }
 
   public async hardDeleteById(id: string): Promise<boolean> {
+    const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
     const result = await this.model.deleteOne({
       _id: id,
-      tenantId
+      ...(isSuper ? {} : { tenantId })
     } as FilterQuery<T>).exec();
     return result.deletedCount > 0;
   }
 
   public async count(filter: FilterQuery<T> = {}): Promise<number> {
+    const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
     return this.model.countDocuments({
       ...filter,
-      tenantId,
+      ...(isSuper ? {} : { tenantId }),
       isDeleted: { $ne: true }
     } as FilterQuery<T>).exec();
   }

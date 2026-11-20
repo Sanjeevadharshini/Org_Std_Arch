@@ -9,6 +9,9 @@ export interface AuthUser {
   tenantId: string;
   email: string;
   role: string;
+  firstName?: string;
+  lastName?: string;
+  assignedApplications?: string[];
 }
 
 export interface AuthTokens {

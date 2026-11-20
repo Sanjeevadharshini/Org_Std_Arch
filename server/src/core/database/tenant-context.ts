@@ -24,6 +24,14 @@ class TenantContextManager {
     return this.storage.getStore()?.userId;
   }
 
+  public getUserRole(): string | undefined {
+    return this.storage.getStore()?.userRole;
+  }
+
+  public isSuperAdmin(): boolean {
+    return this.storage.getStore()?.userRole === 'SUPER_ADMIN';
+  }
+
   public getRequestId(): string {
     return this.storage.getStore()?.requestId ?? 'unknown_req';
   }

@@ -6,15 +6,20 @@ import axios from 'axios';
  */
 export function getErrorMessage(error: unknown, defaultMessage = 'An unexpected error occurred'): string {
   if (axios.isAxiosError(error)) {
-    // 1. Check backend standardized envelope: { error: { message, code, details } }
     const backendError = error.response?.data?.error;
-    if (backendError?.message) {
-      return backendError.message;
+
+    // 1. Prioritize validation details if present (e.g. "callbackUrl: Must be a valid URL")
+    if (Array.isArray(backendError?.details) && backendError.details.length > 0) {
+      return backendError.details
+        .map((d: { field?: string; message: string }) =>
+          d.field ? `${d.field}: ${d.message}` : d.message
+        )
+        .join('; ');
     }
 
-    // 2. Check if details array has validation messages
-    if (Array.isArray(backendError?.details) && backendError.details.length > 0) {
-      return backendError.details.map((d: { field?: string; message: string }) => d.message).join(', ');
+    // 2. Check if backend message provides specific context
+    if (backendError?.message) {
+      return backendError.message;
     }
 
     // 3. Fallback to standard Axios message or HTTP status
@@ -46,4 +51,23 @@ export function getErrorMessage(error: unknown, defaultMessage = 'An unexpected 
   }
 
   return defaultMessage;
+}
+
+/**
+ * Extracts a map of field names to error messages from API validation responses.
+ * Enables highlighting individual form fields in UI modals and pages.
+ */
+export function getApiFieldErrors(error: unknown): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (axios.isAxiosError(error)) {
+    const details = error.response?.data?.error?.details;
+    if (Array.isArray(details)) {
+      details.forEach((d: { field?: string; message: string }) => {
+        if (d.field) {
+          result[d.field] = d.message;
+        }
+      });
+    }
+  }
+  return result;
 }

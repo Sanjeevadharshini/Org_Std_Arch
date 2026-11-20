@@ -37,6 +37,13 @@ router.put(
   (req, res, next) => controller.update(req, res, next)
 );
 
+router.patch(
+  '/:id',
+  requireRole('SUPER_ADMIN', 'TENANT_ADMIN'),
+  validate({ body: updateUserSchema }),
+  (req, res, next) => controller.update(req, res, next)
+);
+
 router.delete(
   '/:id',
   requireRole('SUPER_ADMIN', 'TENANT_ADMIN'),

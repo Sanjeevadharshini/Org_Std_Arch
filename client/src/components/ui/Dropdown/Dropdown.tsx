@@ -216,7 +216,11 @@ export function Dropdown<T = string>({
     highlightedIndex >= 0 ? `${dropdownId}-opt-${highlightedIndex}` : undefined;
 
   return (
-    <div className={cn('input-group searchable-select', className)} ref={containerRef}>
+    <div
+      className={cn('input-group searchable-select', isOpen && 'searchable-select-open', className)}
+      ref={containerRef}
+      style={isOpen ? { position: 'relative', zIndex: 1000 } : undefined}
+    >
       {/* Label */}
       {label && (
         <label id={labelId} htmlFor={dropdownId} className="input-label">
@@ -225,7 +229,7 @@ export function Dropdown<T = string>({
       )}
 
       {/* Dropdown Container */}
-      <div className="relative w-full">
+      <div className="relative w-full" style={isOpen ? { position: 'relative', zIndex: 1001 } : undefined}>
         <button
           ref={triggerRef}
           type="button"

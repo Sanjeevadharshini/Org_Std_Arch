@@ -1,0 +1,64 @@
+export type TemplateCategory = 'MARKETING' | 'UTILITY' | 'AUTHENTICATION';
+
+export type TemplateStatus = 'APPROVED' | 'PENDING' | 'REJECTED' | 'PAUSED';
+
+export interface TemplateButton {
+  type: 'QUICK_REPLY' | 'URL' | 'PHONE_NUMBER' | 'COPY_CODE';
+  text: string;
+  url?: string;
+  phone_number?: string;
+  example?: string[];
+}
+
+export interface TemplateComponent {
+  type: 'HEADER' | 'BODY' | 'FOOTER' | 'BUTTONS';
+  format?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT' | 'LOCATION';
+  text?: string;
+  example?: {
+    header_text?: string[];
+    header_handle?: string[];
+    body_text?: string[][];
+  };
+  buttons?: TemplateButton[];
+}
+
+export interface Template {
+  _id: string;
+  metaId: string;
+  name: string;
+  category: TemplateCategory;
+  language: string;
+  status: TemplateStatus;
+  components: TemplateComponent[];
+  applicationId: string;
+  applicationIds?: string[];
+  lastSyncedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SendTemplatePayload {
+  applicationId: string;
+  recipientPhone: string;
+  templateName: string;
+  language?: string;
+  variables?: Record<string, string>;
+  headerMediaUrl?: string;
+}
+
+export interface SendTemplateResult {
+  success: boolean;
+  wamid?: string;
+  status: string;
+  recipient: string;
+  template: string;
+  dispatchedAt: string;
+  error?: string;
+}
+
+export interface SyncTemplatesResult {
+  count: number;
+  syncedAt: string;
+  source: 'live_meta' | 'fallback_cache';
+  message: string;
+}

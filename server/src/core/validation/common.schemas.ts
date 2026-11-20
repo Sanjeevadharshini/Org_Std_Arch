@@ -23,6 +23,12 @@ export const paginationQuerySchema = z.object({
   search: z.string().optional()
 });
 
+export const booleanQuerySchema = z.preprocess((val) => {
+  if (val === 'true' || val === true || val === '1' || val === 1) return true;
+  if (val === 'false' || val === false || val === '0' || val === 0) return false;
+  return undefined;
+}, z.boolean().optional());
+
 export type PaginationQueryInput = z.infer<typeof paginationQuerySchema>;
 
 export function formatZodError(error: z.ZodError): Array<{ field: string; message: string }> {

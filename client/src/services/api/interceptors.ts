@@ -94,6 +94,11 @@ export function setupInterceptors(api: AxiosInstance): void {
         }
       }
 
+      // If 403 Forbidden is received (e.g. role restricted because user switched in another tab)
+      if (error.response?.status === 403) {
+        window.dispatchEvent(new CustomEvent('auth:session-changed'));
+      }
+
       return Promise.reject(error);
     }
   );

@@ -7,7 +7,9 @@ export class UserController {
 
   public async create(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const user = await this.userService.createUser(req.body);
+      const isSuper = req.user?.role === 'SUPER_ADMIN';
+      const allowedPool = isSuper ? undefined : req.user?.assignedApplications;
+      const user = await this.userService.createUser(req.body, allowedPool);
       ResponseHelper.created(res, user);
     } catch (error) {
       next(error);
@@ -26,8 +28,16 @@ export class UserController {
   public async list(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { page, limit, sortBy, sortOrder, role, isActive, search } = req.query;
+      const isSuper = req.user?.role === 'SUPER_ADMIN';
+      const userAssignedApps = req.user?.assignedApplications;
+
       const result = await this.userService.listUsers(
-        { role, isActive, search },
+        {
+          role: isSuper ? (role as string) : 'USER',
+          isActive: typeof isActive === 'boolean' ? isActive : undefined,
+          search: search as string,
+          assignedApplications: isSuper ? undefined : userAssignedApps
+        },
         {
           page: Number(page) || 1,
           limit: Number(limit) || 10,
@@ -49,7 +59,9 @@ export class UserController {
 
   public async update(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const user = await this.userService.updateUser(req.params.id as string, req.body);
+      const isSuper = req.user?.role === 'SUPER_ADMIN';
+      const allowedPool = isSuper ? undefined : req.user?.assignedApplications;
+      const user = await this.userService.updateUser(req.params.id as string, req.body, allowedPool);
       ResponseHelper.success(res, user);
     } catch (error) {
       next(error);

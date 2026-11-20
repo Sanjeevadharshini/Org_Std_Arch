@@ -2,7 +2,7 @@ import { Schema, model } from 'mongoose';
 import { BaseTenantDocument } from '../../core/database/base-tenant.repository.js';
 import { IApplication } from './application.types.js';
 
-export interface ApplicationDocument extends BaseTenantDocument, Omit<IApplication, 'id'> {}
+export interface ApplicationDocument extends BaseTenantDocument, Omit<IApplication, 'id' | 'createdAt' | 'updatedAt' | 'tenantId'> {}
 
 const applicationSchema = new Schema<ApplicationDocument>(
   {
@@ -16,6 +16,10 @@ const applicationSchema = new Schema<ApplicationDocument>(
     subscribedEvents: {
       type: [String],
       default: ['messages.sent', 'messages.delivered', 'messages.read', 'messages.failed']
+    },
+    templateKeywords: {
+      type: [String],
+      default: []
     },
     isActive: { type: Boolean, default: true, index: true },
     rateLimitPerMinute: { type: Number, default: 120 },

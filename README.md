@@ -88,3 +88,59 @@ $$\text{types.ts} \longrightarrow \text{schema.ts} \longrightarrow \text{reposit
 - Tenant context is managed automatically via `AsyncLocalStorage` and `BaseTenantRepository<T>`.
 - Never manually leak or bypass `{ tenantId, isDeleted: false }` scoping in database queries. Cross-tenant queries are restricted exclusively to `SUPER_ADMIN`.
 
+### 6. 🔍 Search, Filter & Empty State Architecture (Zero Generic "No Data" Screen)
+Every data list, table, and catalog screen must strictly implement the dual-state empty feedback architecture:
+- **State A: Filter / Search Active with No Matches (`isFiltering === true`):**
+  - **NEVER** display a generic `"No records registered yet"` or prompt the user to register/create data when data actually exists and is just filtered out.
+  - **Dynamic Title:** Must say `"No Matching <Entity> Found"` (e.g. `"No Matching Applications Found"`, `"No Matching Team Members Found"`, `"No Matching Templates Found"`).
+  - **Dynamic Contextual Description:** Must explicitly name the active criteria causing 0 matches (e.g. `status "Inactive"`, `role "Super Admin"`, `category "Marketing"`, or search keyword `"crm"`).
+  - **Action Button:** Must provide a 1-click `"Clear Filters"` button with `actionVariant="outline"` that resets search, all dropdown filters to `null`, and resets pagination to page 1.
+  - **Icon:** `<FilterX size={32} style={{ color: 'var(--text-muted)' }} />`.
+- **State B: Genuinely Empty Database (`totalCount === 0 && !isFiltering`):**
+  - **Title:** `"No <Entity> Registered Yet"` (e.g. `"No applications registered yet"`, `"No Templates Synchronized Yet"`).
+  - **Description:** Helpful onboarding instruction to create the initial entity or sync with Meta.
+  - **Action Button:** Primary action (e.g. `"Register Application"`, `"Add Team Member"`, `"Sync from Meta"`). Strictly hidden if the current user's role does not have creation permissions.
+  - **Icon:** `<Sparkles size={32} style={{ color: 'var(--primary)' }} />` or entity icon.
+
+### 7. 🔽 Dropdown Combobox Standards (Zero Redundant "All" Items & Floating Z-Index)
+- **Zero Redundant "All" Options:**
+  - Dropdown options arrays must **NEVER** contain an explicit item like `{ label: 'All Statuses', value: 'all' }` or `{ label: 'All Roles', value: 'ALL' }`.
+  - Initial filter state must be `null` (e.g. `const [statusFilter, setStatusFilter] = useState<string | null>(null);`).
+  - When `null`, the dropdown trigger cleanly displays its `placeholder` (e.g. `placeholder="Filter by status"`).
+  - The dropdown has built-in `clearable={true}`: selecting an option reveals the `(X)` clear icon. Clicking `(X)` calls `onChange(null)` which resets the filter and queries all records.
+- **Card Overflow & Stacking Context:**
+  - All cards, forms, and filter bars hosting `<Dropdown>` or `<MultiSelect>` must have `overflow: visible;` and `position: relative`.
+  - The dropdown menu `.select-dropdown` must have `z-index: 9999 !important` with an elevated drop-shadow (`box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.2)`) so it floats seamlessly over cards, sibling inputs, phone mockups, and tables.
+  - The dropdown wrapper `.searchable-select` dynamically applies `searchable-select-open` with `z-index: 1000` when open.
+- **Strict Boolean Query Sanitization:**
+  - Backend controllers and Zod schemas must use `booleanQuerySchema` from `common.schemas.ts` using `z.preprocess` to safely handle `'true'`, `true`, `'1'`, `1` -> `true` and `'false'`, `false`, `'0'`, `0` -> `false`. Never compare `isActive === 'true'` on a coerced boolean.
+
+### 8. 🛡️ Role-Based Access Control (RBAC) & Multi-Tab Reactive Session Sync
+- **3-Role Authority Boundaries:**
+  - `SUPER_ADMIN` (Platform Owner): Full global access across all tenants, applications, webhooks, account health, UI gallery, and templates.
+  - `TENANT_ADMIN` (Company / Projects Owner): Manages own tenant applications and application users (`USER`). Cannot register/edit applications or view Account Health/UI Gallery.
+  - `USER` (Project Team Member): Assigned to specific applications. Strictly restricted to view-only application details, assigned templates, and live message dispatch playground.
+- **Defensive In-Component Route Guards:**
+  - Always guard restricted pages with an immediate check:
+    ```tsx
+    if (currentUser?.role === 'USER') {
+      return <Navigate to="/applications" replace />;
+    }
+    ```
+- **Action & Visibility Matrix:**
+  - Add/Register buttons, Edit buttons, Delete buttons, Status toggles, and Regenerate Key buttons must be hidden for unauthorized roles.
+  - Non-SuperAdmin roles access a read-only modal (Eye icon) to inspect application details and webhook URLs.
+- **Multi-Tab Reactive Sync:**
+  - When a user logs in, logs out, or switches accounts in any browser tab, an `auth:session-changed` custom event and `storage` event are broadcasted.
+  - Background tabs automatically sync session state without requiring page reload; if a tab is on a route forbidden for the newly active role, it instantly redirects to `/applications`.
+
+### 9. ⚡ Developer API Code Snippets (cURL & Node.js Only)
+- In developer code modal dialogs and hubs:
+  - Generate strictly **cURL Command** and **Node.js (Axios)** code snippets.
+  - **Zero Python or legacy SDKs**: Kept lean, modern, and aligned with enterprise Node.js stacks.
+
+### 10. 🚫 Zero Mock Data Policy (100% Production Grounded)
+- All services, controllers, repositories, and UI views must strictly communicate with live MongoDB databases and official Meta Graph APIs.
+- Dummy mock arrays, fake timeouts, or simulated API responses in feature pages are strictly prohibited.
+
+

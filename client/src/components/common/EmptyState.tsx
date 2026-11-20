@@ -8,6 +8,7 @@ export interface EmptyStateProps {
   description?: string;
   actionText?: string;
   onAction?: () => void;
+  actionVariant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
   icon?: React.ReactNode;
   className?: string;
 }
@@ -17,6 +18,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   description = 'There are no items to display matching your criteria.',
   actionText,
   onAction,
+  actionVariant = 'primary',
   icon,
   className
 }) => {
@@ -33,7 +35,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
       </p>
       {actionText && onAction && (
         <div className="empty-state-action">
-          <Button variant="primary" onClick={onAction}>
+          <Button variant={actionVariant} onClick={onAction}>
             {actionText}
           </Button>
         </div>

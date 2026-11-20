@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Eye, EyeOff, AlertCircle } from 'lucide-react';
 import { authService } from '../../../services/auth.service';
 import { getErrorMessage } from '../../../services/api';
+import { isValidEmail } from '../../../utils';
 import { Button } from '../../../components/ui/Button/Button';
 import { Input } from '../../../components/ui/Input/Input';
 import type { AuthUser } from '../../../types/auth.types';
@@ -11,23 +12,48 @@ interface LoginPageProps {
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
-  const [email, setEmail] = useState('admin@triunedemo.com');
+  const [email, setEmail] = useState('superadmin@triune.com');
   const [password, setPassword] = useState('Admin@123');
-  const [tenantSlug, setTenantSlug] = useState('triune-demo');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    let hasError = false;
+
+    if (!email.trim()) {
+      setEmailError('Email address is required.');
+      hasError = true;
+    } else if (!isValidEmail(email)) {
+      setEmailError('Please enter a valid email address (e.g. name@domain.com).');
+      hasError = true;
+    } else {
+      setEmailError(null);
+    }
+
+    if (!password) {
+      setPasswordError('Password is required.');
+      hasError = true;
+    } else if (password.length < 6) {
+      setPasswordError('Password must be at least 6 characters.');
+      hasError = true;
+    } else {
+      setPasswordError(null);
+    }
+
+    if (hasError) return;
+
     setLoading(true);
 
     try {
       const data = await authService.login({
         email,
-        password,
-        tenantSlug: tenantSlug.trim() || undefined
+        password
       });
 
       onLoginSuccess(data.user);
@@ -77,22 +103,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <Input
-            label="Tenant Slug"
-            type="text"
-            value={tenantSlug}
-            onChange={(e) => setTenantSlug(e.target.value)}
-            placeholder="e.g. triune-demo"
-          />
-
+        <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <Input
             label="Email Address"
             type="email"
             value={email}
             required
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="admin@triunedemo.com"
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (emailError) setEmailError(null);
+            }}
+            error={emailError || undefined}
+            placeholder="superadmin@triune.com"
           />
 
           <Input
@@ -100,7 +122,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             type={showPassword ? 'text' : 'password'}
             value={password}
             required
-            onChange={(e) => setPassword(e.target.value)}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              if (passwordError) setPasswordError(null);
+            }}
+            error={passwordError || undefined}
             placeholder="••••••••"
             rightElement={
               <button
@@ -136,13 +162,19 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             color: 'var(--text-muted)'
           }}
         >
-          <strong style={{ color: 'var(--text-primary)' }}>Demo Seed Account:</strong>
-          <br />
-          Email: <code>admin@triunedemo.com</code>
-          <br />
-          Password: <code>Admin@123</code>
-          <br />
-          Tenant: <code>triune-demo</code>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+            <strong style={{ color: 'var(--text-primary)' }}>🛡️ Master Seed Account:</strong>
+            <span style={{ fontSize: '11px', color: 'var(--primary)', fontWeight: 600 }}>Super Admin</span>
+          </div>
+          <div>
+            Email: <code style={{ color: 'var(--text-primary)', fontWeight: 600 }}>superadmin@triune.com</code>
+          </div>
+          <div style={{ marginTop: '2px' }}>
+            Password: <code>Admin@123</code>
+          </div>
+          <div style={{ marginTop: '2px' }}>
+            Role: <code>SUPER_ADMIN (Project Owner)</code>
+          </div>
         </div>
       </div>
     </div>

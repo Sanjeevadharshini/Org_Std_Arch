@@ -1,5 +1,6 @@
 import { BaseTenantRepository } from '../../core/database/base-tenant.repository.js';
 import { ApplicationDocument, ApplicationModel } from './application.schema.js';
+import { tenantContext } from '../../core/database/tenant-context.js';
 
 export class ApplicationRepository extends BaseTenantRepository<ApplicationDocument> {
   constructor() {
@@ -7,10 +8,11 @@ export class ApplicationRepository extends BaseTenantRepository<ApplicationDocum
   }
 
   public async findByAppId(appId: string): Promise<ApplicationDocument | null> {
+    const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
     return this.model
       .findOne({
-        tenantId,
+        ...(isSuper ? {} : { tenantId }),
         appId: appId.toLowerCase(),
         isDeleted: { $ne: true }
       })
@@ -18,10 +20,11 @@ export class ApplicationRepository extends BaseTenantRepository<ApplicationDocum
   }
 
   public async findByApiKey(apiKey: string): Promise<ApplicationDocument | null> {
+    const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
     return this.model
       .findOne({
-        tenantId,
+        ...(isSuper ? {} : { tenantId }),
         apiKey,
         isDeleted: { $ne: true }
       })
@@ -29,9 +32,10 @@ export class ApplicationRepository extends BaseTenantRepository<ApplicationDocum
   }
 
   public async countActive(): Promise<number> {
+    const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
     return this.model.countDocuments({
-      tenantId,
+      ...(isSuper ? {} : { tenantId }),
       isActive: true,
       isDeleted: { $ne: true }
     });
