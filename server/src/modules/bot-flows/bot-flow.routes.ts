@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { BotFlowController } from './bot-flow.controller.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
+import { requireRole } from '../../middlewares/role.middleware.js';
 import { validate } from '../../middlewares/validate.middleware.js';
 import {
   queryBotFlowSchema,
@@ -11,8 +12,9 @@ import {
 const router = Router();
 const controller = new BotFlowController();
 
-// Protected routes (Dashboard users)
+// Protected routes (Dashboard users: Super Admin, Owner, Admin, Tech)
 router.use(authenticate);
+router.use(requireRole('SUPER_ADMIN', 'TENANT_OWNER', 'TENANT_ADMIN', 'TENANT_TECH'));
 
 // 1. List Bot Flows with search and filters
 router.get(

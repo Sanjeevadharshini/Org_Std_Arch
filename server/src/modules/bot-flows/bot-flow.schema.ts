@@ -42,7 +42,9 @@ const botFlowSchema = new Schema<BotFlowDocument>(
     deletedBy: { type: String }
   },
   {
-    timestamps: true
+    timestamps: true,
+    autoCreate: false,
+    autoIndex: false
   }
 );
 

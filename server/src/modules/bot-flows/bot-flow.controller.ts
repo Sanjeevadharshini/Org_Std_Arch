@@ -2,12 +2,20 @@ import { Request, Response, NextFunction } from 'express';
 import { BotFlowService } from './bot-flow.service.js';
 import { ResponseHelper } from '../../utils/response.js';
 import { resolveAllowedAppIds } from '../../core/types/user.types.js';
+import { ValidationError } from '../../utils/errors.js';
 
 export class BotFlowController {
   constructor(private readonly flowService: BotFlowService = new BotFlowService()) {}
 
+  private ensureTenantWorkspace(req: Request): void {
+    if (!req.tenantId || req.tenantId === 'system_root') {
+      throw new ValidationError('Please select a tenant workspace first to manage bot flows.');
+    }
+  }
+
   public async list(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
+      this.ensureTenantWorkspace(req);
       const {
         page,
         limit,
@@ -54,6 +62,7 @@ export class BotFlowController {
 
   public async getById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
+      this.ensureTenantWorkspace(req);
       const flow = await this.flowService.getBotFlowById(req.params.id as string);
       ResponseHelper.success(res, flow);
     } catch (error) {
@@ -63,6 +72,7 @@ export class BotFlowController {
 
   public async create(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
+      this.ensureTenantWorkspace(req);
       const flow = await this.flowService.createBotFlow(req.body);
       ResponseHelper.created(res, flow);
     } catch (error) {
@@ -72,6 +82,7 @@ export class BotFlowController {
 
   public async update(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
+      this.ensureTenantWorkspace(req);
       const flow = await this.flowService.updateBotFlow(req.params.id as string, req.body);
       ResponseHelper.success(res, flow);
     } catch (error) {
@@ -81,6 +92,7 @@ export class BotFlowController {
 
   public async delete(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
+      this.ensureTenantWorkspace(req);
       await this.flowService.deleteBotFlow(req.params.id as string);
       ResponseHelper.success(res, { message: 'Bot flow deleted successfully.' });
     } catch (error) {

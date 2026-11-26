@@ -11,7 +11,7 @@ export class BotFlowRepository extends BaseTenantRepository<BotFlowDocument> {
     const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
 
-    return this.model.findOne({
+    return this.activeModel.findOne({
       flowId,
       ...(isSuper ? {} : { tenantId }),
       isDeleted: { $ne: true }
@@ -22,7 +22,7 @@ export class BotFlowRepository extends BaseTenantRepository<BotFlowDocument> {
     const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
 
-    return this.model.findOne({
+    return this.activeModel.findOne({
       metaTemplateName,
       ...(isSuper ? {} : { tenantId }),
       isDeleted: { $ne: true }

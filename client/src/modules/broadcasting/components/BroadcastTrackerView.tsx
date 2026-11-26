@@ -146,7 +146,6 @@ export const BroadcastTrackerView: React.FC<BroadcastTrackerViewProps> = ({
   const [statusFilter, setStatusFilter] = useState<string | null>(null);
   const [appFilter, setAppFilter] = useState<string | null>(null);
   const [campaignFilter, setCampaignFilter] = useState<string | null>(null);
-  const [sourceFilter, setSourceFilter] = useState<string | null>(null);
 
   // IST Date Range Filter State (Default: TODAY)
   const [datePreset, setDatePreset] = useState<DateRangePreset>("TODAY");
@@ -171,12 +170,12 @@ export const BroadcastTrackerView: React.FC<BroadcastTrackerViewProps> = ({
   const [retryingLogId, setRetryingLogId] = useState<string | null>(null);
   const [retryingAll, setRetryingAll] = useState(false);
 
-  // Load Stats
+  // Load Stats (Broadcast source only)
   const fetchStats = useCallback(async () => {
     try {
       const data = await broadcastService.getStats(
         appFilter || undefined,
-        sourceFilter || undefined,
+        "BROADCAST",
         activeDateRange.startDate,
         activeDateRange.endDate,
       );
@@ -184,7 +183,7 @@ export const BroadcastTrackerView: React.FC<BroadcastTrackerViewProps> = ({
     } catch (err: unknown) {
       console.warn("Could not load broadcast stats:", err);
     }
-  }, [appFilter, sourceFilter, activeDateRange]);
+  }, [appFilter, activeDateRange]);
 
   // Load Campaigns
   const fetchCampaigns = useCallback(async () => {
@@ -199,7 +198,7 @@ export const BroadcastTrackerView: React.FC<BroadcastTrackerViewProps> = ({
     }
   }, [appFilter]);
 
-  // Load Message Logs
+  // Load Message Logs (Broadcast source only)
   const fetchLogs = useCallback(async () => {
     try {
       setLoading(true);
@@ -210,7 +209,7 @@ export const BroadcastTrackerView: React.FC<BroadcastTrackerViewProps> = ({
         status: statusFilter || undefined,
         applicationId: appFilter || undefined,
         campaignId: campaignFilter || undefined,
-        source: sourceFilter || undefined,
+        source: "BROADCAST",
         startDate: activeDateRange.startDate,
         endDate: activeDateRange.endDate,
         search: submittedSearch || undefined,
@@ -228,7 +227,7 @@ export const BroadcastTrackerView: React.FC<BroadcastTrackerViewProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [page, limit, statusFilter, appFilter, campaignFilter, sourceFilter, activeDateRange, submittedSearch]);
+  }, [page, limit, statusFilter, appFilter, campaignFilter, activeDateRange, submittedSearch]);
 
   useEffect(() => {
     fetchStats();
@@ -257,7 +256,6 @@ export const BroadcastTrackerView: React.FC<BroadcastTrackerViewProps> = ({
     setStatusFilter(null);
     setAppFilter(null);
     setCampaignFilter(null);
-    setSourceFilter(null);
     setDatePreset("TODAY");
     setPage(1);
   };
@@ -423,15 +421,6 @@ export const BroadcastTrackerView: React.FC<BroadcastTrackerViewProps> = ({
   const campaignOptions: DropdownOption<string>[] = useMemo(
     () => campaigns.map((c) => ({ label: c.title, value: c.campaignId })),
     [campaigns],
-  );
-
-  const sourceOptions: DropdownOption<string>[] = useMemo(
-    () => [
-      { label: "All Sources", value: "ALL" },
-      { label: "Broadcast Hub", value: "BROADCAST" },
-      { label: "Template Playground", value: "PLAYGROUND" },
-    ],
-    [],
   );
 
   // return (
@@ -773,19 +762,6 @@ export const BroadcastTrackerView: React.FC<BroadcastTrackerViewProps> = ({
           </div>
         )}
 
-        {/* Source Dropdown (Broadcast / Playground / Extensible) */}
-        <div style={{ flex: "1 1 160px", minWidth: "150px" }}>
-          <Dropdown
-            options={sourceOptions}
-            value={sourceFilter}
-            onChange={(val) => {
-              setSourceFilter(val === "ALL" ? null : val);
-              setPage(1);
-            }}
-            placeholder="Source"
-          />
-        </div>
-
         {/* Refresh & Retry All Actions */}
         <div style={{ display: "flex", gap: "8px", marginLeft: "auto" }}>
           <Button
@@ -845,37 +821,53 @@ export const BroadcastTrackerView: React.FC<BroadcastTrackerViewProps> = ({
           </Button>
         </div>
       ) : logs.length === 0 ? (
-        <div
-          className="card"
-          style={{ padding: "48px 20px", textAlign: "center" }}
-        >
-          <FilterX
-            size={40}
-            style={{ color: "var(--text-muted)", margin: "0 auto 12px" }}
-          />
-          <h4
-            style={{
-              fontSize: "15px",
-              fontWeight: 700,
-              color: "var(--text-primary)",
-            }}
-          >
-            No Message Logs Found
-          </h4>
-          <p
-            style={{
-              fontSize: "13px",
-              color: "var(--text-muted)",
-              maxWidth: "420px",
-              margin: "0 auto 16px",
-            }}
-          >
-            No message dispatches match your selected search or filter criteria.
-          </p>
-          <Button variant="outline" size="sm" onClick={handleResetFilters}>
-            Clear Filters
-          </Button>
-        </div>
+        (() => {
+          const hasFilters = Boolean(submittedSearch || statusFilter || appFilter || campaignFilter);
+          return (
+            <div
+              className="card"
+              style={{ padding: "48px 20px", textAlign: "center" }}
+            >
+              {hasFilters ? (
+                <FilterX
+                  size={40}
+                  style={{ color: "var(--text-muted)", margin: "0 auto 12px" }}
+                />
+              ) : (
+                <Send
+                  size={36}
+                  style={{ color: "var(--primary)", margin: "0 auto 12px" }}
+                />
+              )}
+              <h4
+                style={{
+                  fontSize: "15px",
+                  fontWeight: 700,
+                  color: "var(--text-primary)",
+                }}
+              >
+                {hasFilters ? "No Matching Broadcast Logs" : "No Broadcasts Dispatched Yet"}
+              </h4>
+              <p
+                style={{
+                  fontSize: "13px",
+                  color: "var(--text-muted)",
+                  maxWidth: "420px",
+                  margin: "0 auto 16px",
+                }}
+              >
+                {hasFilters
+                  ? "No broadcast dispatches match your selected search or filter criteria."
+                  : "Launch a campaign from Send Message & New Broadcast to track delivery statuses here."}
+              </p>
+              {hasFilters && (
+                <Button variant="outline" size="sm" onClick={handleResetFilters}>
+                  Clear Filters
+                </Button>
+              )}
+            </div>
+          );
+        })()
       ) : (
         <div className="broadcast-table-container">
           <table className="broadcast-table">

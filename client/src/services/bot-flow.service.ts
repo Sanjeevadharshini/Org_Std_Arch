@@ -14,14 +14,16 @@ export const botFlowService = {
    */
   async getBotFlows(params?: BotFlowQueryParams): Promise<PaginatedBotFlowsResponse> {
     const res = await api.get<ApiResponse<BotFlow[]>>('/v1/bot-flows', { params });
-    const meta = res.data.meta;
+    if (!res.data.meta) {
+      throw new Error('Missing pagination metadata from /v1/bot-flows response.');
+    }
 
     return {
-      flows: res.data.data || [],
-      page: meta?.page ?? 1,
-      limit: meta?.limit ?? 10,
-      total: meta?.total ?? (res.data.data ? res.data.data.length : 0),
-      totalPages: meta?.totalPages ?? 1
+      items: res.data.data,
+      page: res.data.meta.page,
+      limit: res.data.meta.limit,
+      total: res.data.meta.total,
+      totalPages: res.data.meta.totalPages
     };
   },
 

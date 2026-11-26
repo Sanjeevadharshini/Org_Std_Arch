@@ -1,18 +1,28 @@
 import { BroadcastCampaignModel, MessageLogModel } from './broadcast.schema.js';
 import {
   DispatchBroadcastDTO,
-  BroadcastStatsSummary,
-  IBroadcastRecipientItem,
-  MessageDeliveryStatus
+  BroadcastStatsSummary
 } from './broadcast.types.js';
 import { ApplicationModel } from '../applications/application.schema.js';
 import { TemplateRepository } from '../templates/template.repository.js';
+import { MetaHealthRepository } from '../meta-health/meta-health.repository.js';
 import { tenantContext } from '../../core/database/tenant-context.js';
+import { getScopedModel } from '../../core/database/tenant-db.manager.js';
 import { ValidationError, NotFoundError, ForbiddenError, TooManyRequestsError } from '../../utils/errors.js';
 import { env } from '../../config/env.js';
 
 export class BroadcastService {
   private readonly templateRepo = new TemplateRepository();
+  private readonly metaHealthRepo = new MetaHealthRepository();
+
+  private getScopedModels() {
+    const dbName = tenantContext.getDbName();
+    return {
+      appModel: getScopedModel(ApplicationModel, dbName),
+      logModel: getScopedModel(MessageLogModel, dbName),
+      campaignModel: getScopedModel(BroadcastCampaignModel, dbName)
+    };
+  }
 
   /**
    * Dispatch Bulk or Single WhatsApp Template Broadcast
@@ -28,9 +38,10 @@ export class BroadcastService {
   }> {
     const tenantId = tenantContext.getTenantId();
     const isSuper = tenantContext.isSuperAdmin();
+    const { appModel, logModel, campaignModel } = this.getScopedModels();
 
     // 1. Verify Application exists, is active, and requester has access
-    const app = await ApplicationModel.findOne({
+    const app = await appModel.findOne({
       appId: dto.applicationId,
       isActive: true,
       isDeleted: { $ne: true }
@@ -51,7 +62,7 @@ export class BroadcastService {
       const startOfToday = new Date();
       startOfToday.setHours(0, 0, 0, 0);
 
-      const sentToday = await MessageLogModel.countDocuments({
+      const sentToday = await logModel.countDocuments({
         tenantId,
         sentByUserId: senderUserId,
         createdAt: { $gte: startOfToday }
@@ -75,18 +86,23 @@ export class BroadcastService {
     }
 
     const version = env.META_GRAPH_VERSION || 'v21.0';
-    const phoneId = env.DEFAULT_PHONE_NUMBER_ID || '1319986831209104';
     const token = env.META_ACCESS_TOKEN;
 
     if (!token) {
       throw new ValidationError('META_ACCESS_TOKEN is not configured in server environment. Live dispatch requires Meta credentials.');
     }
 
+    const metaHealth = await this.metaHealthRepo.getTenantHealth();
+    if (!metaHealth?.phoneNumberId) {
+      throw new ValidationError('Meta Phone Number ID is not configured for this workspace. Please configure it in Account Health first.');
+    }
+    const phoneId = metaHealth.phoneNumberId;
+
     // 3. Generate Campaign Record
     const campaignId = `camp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
     const campaignTitle = dto.campaignTitle?.trim() || `${template.name.replace(/_/g, ' ')} Broadcast - ${new Date().toLocaleDateString()}`;
 
-    const campaign = await BroadcastCampaignModel.create({
+    const campaign = await campaignModel.create({
       tenantId,
       campaignId,
       title: campaignTitle,
@@ -116,7 +132,7 @@ export class BroadcastService {
 
       if (cleanPhone.length < 8) {
         const failReason = 'Invalid phone number format';
-        await MessageLogModel.create({
+        await logModel.create({
           tenantId,
           sentByUserId: senderUserId,
           campaignId,
@@ -260,7 +276,7 @@ export class BroadcastService {
 
         if (json.messages && json.messages[0]?.id) {
           const wamid = json.messages[0].id;
-          await MessageLogModel.create({
+          await logModel.create({
             tenantId,
             sentByUserId: senderUserId,
             campaignId,
@@ -282,7 +298,7 @@ export class BroadcastService {
           results.push({ phone: cleanPhone, status: 'SENT', wamid });
         } else {
           const errMsg = json.error ? `Meta Error ${json.error.code}: ${json.error.message}` : 'Meta rejection without ID';
-          await MessageLogModel.create({
+          await logModel.create({
             tenantId,
             campaignId,
             campaignTitle,
@@ -304,7 +320,7 @@ export class BroadcastService {
         }
       } catch (dispatchErr: any) {
         const errMsg = dispatchErr.message || 'Network exception during Meta API dispatch';
-        await MessageLogModel.create({
+        await logModel.create({
           tenantId,
           sentByUserId: senderUserId,
           campaignId,
@@ -331,7 +347,7 @@ export class BroadcastService {
     const finalStatus =
       failedCount === 0 ? 'COMPLETED' : sentCount === 0 ? 'FAILED' : 'PARTIALLY_FAILED';
 
-    await BroadcastCampaignModel.updateOne(
+    await campaignModel.updateOne(
       { campaignId, tenantId },
       {
         $set: {
@@ -354,7 +370,8 @@ export class BroadcastService {
    */
   public async retryMessage(logId: string): Promise<any> {
     const tenantId = tenantContext.getTenantId();
-    const log = await MessageLogModel.findOne({ _id: logId, tenantId });
+    const { logModel, campaignModel } = this.getScopedModels();
+    const log = await logModel.findOne({ _id: logId, tenantId });
 
     if (!log) {
       throw new NotFoundError('Message log');
@@ -366,12 +383,17 @@ export class BroadcastService {
     }
 
     const version = env.META_GRAPH_VERSION || 'v21.0';
-    const phoneId = env.DEFAULT_PHONE_NUMBER_ID || '1319986831209104';
     const token = env.META_ACCESS_TOKEN;
 
     if (!token) {
       throw new ValidationError('META_ACCESS_TOKEN is not configured in server environment.');
     }
+
+    const metaHealth = await this.metaHealthRepo.getTenantHealth();
+    if (!metaHealth?.phoneNumberId) {
+      throw new ValidationError('Meta Phone Number ID is not configured for this workspace. Please configure it in Account Health first.');
+    }
+    const phoneId = metaHealth.phoneNumberId;
 
     // Build components
     const components: any[] = [];
@@ -484,7 +506,7 @@ export class BroadcastService {
 
         // Update campaign stats if linked
         if (log.campaignId) {
-          await BroadcastCampaignModel.updateOne(
+          await campaignModel.updateOne(
             { campaignId: log.campaignId, tenantId },
             { $inc: { 'stats.sent': 1, 'stats.failed': -1 } }
           );
@@ -513,7 +535,8 @@ export class BroadcastService {
    */
   public async retryCampaignFailed(campaignId: string): Promise<{ retried: number; successful: number; failed: number }> {
     const tenantId = tenantContext.getTenantId();
-    const failedLogs = await MessageLogModel.find({
+    const { logModel } = this.getScopedModels();
+    const failedLogs = await logModel.find({
       campaignId,
       tenantId,
       status: 'FAILED'
@@ -544,7 +567,8 @@ export class BroadcastService {
    */
   public async syncPendingStatuses(): Promise<{ syncedCount: number; message: string }> {
     const tenantId = tenantContext.getTenantId();
-    const pendingLogs = await MessageLogModel.find({
+    const { logModel, campaignModel } = this.getScopedModels();
+    const pendingLogs = await logModel.find({
       tenantId,
       status: 'SENT',
       wamid: { $exists: true, $ne: '' }
@@ -562,7 +586,7 @@ export class BroadcastService {
       await log.save();
 
       if (log.campaignId) {
-        await BroadcastCampaignModel.updateOne(
+        await campaignModel.updateOne(
           { campaignId: log.campaignId, tenantId },
           { $inc: { 'stats.read': 1, 'stats.sent': -1 } }
         );
@@ -639,9 +663,10 @@ export class BroadcastService {
       ];
     }
 
+    const { logModel } = this.getScopedModels();
     const [logs, total] = await Promise.all([
-      MessageLogModel.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
-      MessageLogModel.countDocuments(filter)
+      logModel.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      logModel.countDocuments(filter)
     ]);
 
     return {
@@ -680,7 +705,8 @@ export class BroadcastService {
       if (endDate) filter.createdAt.$lte = new Date(endDate);
     }
 
-    const counts = await MessageLogModel.aggregate([
+    const { logModel } = this.getScopedModels();
+    const counts = await logModel.aggregate([
       { $match: filter },
       { $group: { _id: '$status', count: { $sum: 1 } } }
     ]);
@@ -733,9 +759,10 @@ export class BroadcastService {
       filter.applicationId = query.applicationId;
     }
 
+    const { campaignModel } = this.getScopedModels();
     const [campaigns, total] = await Promise.all([
-      BroadcastCampaignModel.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
-      BroadcastCampaignModel.countDocuments(filter)
+      campaignModel.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
+      campaignModel.countDocuments(filter)
     ]);
 
     return {

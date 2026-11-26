@@ -72,7 +72,7 @@ export interface BotFlowQueryParams {
 }
 
 export interface PaginatedBotFlowsResponse {
-  flows: BotFlow[];
+  items: BotFlow[];
   total: number;
   page: number;
   limit: number;

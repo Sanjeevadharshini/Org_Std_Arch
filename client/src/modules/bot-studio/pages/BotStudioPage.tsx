@@ -10,7 +10,8 @@ import {
   Power,
   MessageSquareCode,
   Layers,
-  GitFork
+  GitFork,
+  Building2
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Swal from 'sweetalert2';
@@ -18,9 +19,11 @@ import Swal from 'sweetalert2';
 import { botFlowService } from '../../../services/bot-flow.service';
 import { applicationService } from '../../../services/application.service';
 import { authService } from '../../../services/auth.service';
+import { tenantService } from '../../../services/tenant.service';
 import { getErrorMessage } from '../../../services/api';
 import type { BotFlow } from '../../../types/bot-flow.types';
 import type { Application } from '../../../types/application.types';
+import type { Tenant } from '../../../types/tenant.types';
 import {
   Button,
   Input,
@@ -36,8 +39,20 @@ import { BotFlowBuilder } from '../components/BotFlowBuilder';
 export const BotStudioPage: React.FC = () => {
   const currentUser = authService.getCurrentUser();
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
-  const isTenantAdmin = currentUser?.role === 'TENANT_ADMIN';
-  const isAuthorized = isSuperAdmin || isTenantAdmin;
+  const isAuthorized =
+    currentUser?.role === 'SUPER_ADMIN' ||
+    currentUser?.role === 'TENANT_OWNER' ||
+    currentUser?.role === 'TENANT_ADMIN' ||
+    currentUser?.role === 'TENANT_TECH';
+
+  const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [selectedTenantId, setSelectedTenantId] = useState<string | null>(() =>
+    isSuperAdmin ? localStorage.getItem('triune_active_tenant_id') : null
+  );
+  const activeTenant = useMemo(
+    () => (selectedTenantId ? tenants.find((t) => t._id === selectedTenantId) || null : null),
+    [tenants, selectedTenantId]
+  );
 
   // View Mode: 'catalog' (View A) vs 'builder' (View B Canvas)
   const [viewMode, setViewMode] = useState<'catalog' | 'builder'>('catalog');
@@ -65,8 +80,46 @@ export const BotStudioPage: React.FC = () => {
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
 
+  const fetchTenants = useCallback(async () => {
+    if (!isSuperAdmin) return;
+    try {
+      const res = await tenantService.getTenants({ limit: 100 });
+      setTenants(res.items);
+      const storedId = localStorage.getItem('triune_active_tenant_id');
+      if (storedId && !res.items.some((t) => t._id === storedId)) {
+        localStorage.removeItem('triune_active_tenant_id');
+        setSelectedTenantId(null);
+      }
+    } catch {
+      // Non-blocking
+    }
+  }, [isSuperAdmin]);
+
+  useEffect(() => {
+    fetchTenants();
+  }, [fetchTenants]);
+
+  const handleSelectTenant = (tenantId: string | null) => {
+    if (tenantId) {
+      localStorage.setItem('triune_active_tenant_id', tenantId);
+    } else {
+      localStorage.removeItem('triune_active_tenant_id');
+    }
+    setSelectedTenantId(tenantId);
+    setPage(1);
+    setSearch('');
+    setActiveSearch('');
+    setCategoryFilter(null);
+    setStatusFilter(null);
+    setApplicationFilter(null);
+  };
+
   // Load applications for the dropdown filter
   const fetchApplications = useCallback(async () => {
+    if (isSuperAdmin && !selectedTenantId) {
+      setApplications([]);
+      return;
+    }
     try {
       setLoadingApps(true);
       const data = await applicationService.getApplications({ limit: 100 });
@@ -76,7 +129,7 @@ export const BotStudioPage: React.FC = () => {
     } finally {
       setLoadingApps(false);
     }
-  }, []);
+  }, [isSuperAdmin, selectedTenantId]);
 
   useEffect(() => {
     fetchApplications();
@@ -84,6 +137,15 @@ export const BotStudioPage: React.FC = () => {
 
   // Load Bot Flows
   const fetchFlows = useCallback(async () => {
+    if (isSuperAdmin && !selectedTenantId) {
+      setFlows([]);
+      setTotalPages(1);
+      setTotalCount(0);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
       setError(null);
@@ -99,17 +161,21 @@ export const BotStudioPage: React.FC = () => {
       if (applicationFilter) query.applicationId = applicationFilter;
 
       const data = await botFlowService.getBotFlows(query);
-      setFlows(data.flows);
+      setFlows(data.items);
       setTotalPages(data.totalPages);
       setTotalCount(data.total);
     } catch (err: unknown) {
+      if ((err as any)?.response?.status === 403) {
+        window.dispatchEvent(new CustomEvent('auth:session-changed'));
+        return;
+      }
       const msg = getErrorMessage(err);
       setError(msg);
       toast.error('Failed to load bot flows', { description: msg });
     } finally {
       setLoading(false);
     }
-  }, [page, limit, activeSearch, categoryFilter, statusFilter, applicationFilter]);
+  }, [isSuperAdmin, selectedTenantId, page, limit, activeSearch, categoryFilter, statusFilter, applicationFilter]);
 
   useEffect(() => {
     fetchFlows();
@@ -303,14 +369,18 @@ export const BotStudioPage: React.FC = () => {
       {/* Page Header */}
       <PageHeader
         title="Bot Flow Studio & Packs"
-        description="Configure 24-hour interactive automated reply flows, button trees, and sub-templates for WhatsApp Cloud API."
+        description={
+          isSuperAdmin && activeTenant
+            ? `Configure 24-hour interactive reply flows and button trees for "${activeTenant.name}" (${activeTenant.keyword}).`
+            : 'Configure 24-hour interactive automated reply flows, button trees, and sub-templates for WhatsApp Cloud API.'
+        }
         badge={
           <Badge variant="primary" size="sm">
             Interactive 24h
           </Badge>
         }
         actions={
-          isAuthorized ? (
+          isAuthorized && (!isSuperAdmin || Boolean(selectedTenantId)) ? (
             <Button
               variant="primary"
               icon={<Plus size={16} />}
@@ -321,6 +391,77 @@ export const BotStudioPage: React.FC = () => {
           ) : undefined
         }
       />
+
+      {/* Super Admin Tenant Workspace Selector */}
+      {isSuperAdmin && (
+        <div
+          style={{
+            padding: '14px 16px',
+            marginBottom: '16px',
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border)',
+            borderRadius: '10px',
+            boxShadow: 'var(--card-shadow)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '16px',
+            flexWrap: 'wrap',
+            position: 'relative',
+            zIndex: 40,
+            overflow: 'visible'
+          }}
+        >
+          <div style={{ flex: '1 1 300px', maxWidth: '420px' }}>
+            <Dropdown
+              label="Select Tenant Workspace"
+              options={tenants.map((t) => ({
+                value: t._id,
+                label: `${t.name} (${t.keyword})`,
+                subLabel: `${t.ownerEmail ?? 'N/A'} • ${t.status.toUpperCase()}`
+              }))}
+              value={selectedTenantId}
+              onChange={handleSelectTenant}
+              placeholder="Choose a tenant workspace..."
+              searchable
+              clearable
+            />
+          </div>
+
+          {activeTenant ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <Badge variant="primary">Keyword: {activeTenant.keyword}</Badge>
+              <Badge variant={activeTenant.status === 'active' ? 'success' : 'neutral'}>
+                {activeTenant.status === 'active' ? 'Active' : 'Inactive'}
+              </Badge>
+            </div>
+          ) : (
+            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+              Bot flows are scoped per tenant workspace. Select one above.
+            </span>
+          )}
+        </div>
+      )}
+
+      {isSuperAdmin && !selectedTenantId ? (
+        <div
+          className="card"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border)',
+            borderRadius: '12px',
+            padding: '48px 20px',
+            boxShadow: 'var(--card-shadow)'
+          }}
+        >
+          <EmptyState
+            title="Select a Tenant Workspace"
+            description="Choose a tenant from the workspace selector above to view, create, or edit its automated bot flows."
+            icon={<Building2 size={32} style={{ color: 'var(--primary)' }} />}
+          />
+        </div>
+      ) : (
+        <>
 
       {/* Search & Filter Bar - Exactly matching Templates Hub layout & padding */}
       <div
@@ -653,6 +794,8 @@ export const BotStudioPage: React.FC = () => {
               />
             </div>
           )}
+        </>
+      )}
         </>
       )}
     </div>
