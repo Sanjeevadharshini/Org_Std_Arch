@@ -70,7 +70,7 @@ export const BotStudioPage: React.FC = () => {
     try {
       setLoadingApps(true);
       const data = await applicationService.getApplications({ limit: 100 });
-      setApplications(data.applications || []);
+      setApplications(data.items);
     } catch (err: unknown) {
       console.warn('Could not load applications for filter:', err);
     } finally {

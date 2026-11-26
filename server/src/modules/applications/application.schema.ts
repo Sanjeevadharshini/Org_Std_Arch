@@ -35,7 +35,9 @@ const applicationSchema = new Schema<ApplicationDocument>(
     deletedBy: { type: String }
   },
   {
-    timestamps: true
+    timestamps: true,
+    autoCreate: false,
+    autoIndex: false
   }
 );
 

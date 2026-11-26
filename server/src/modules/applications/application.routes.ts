@@ -32,6 +32,13 @@ router.get(
   (req, res, next) => controller.list(req, res, next)
 );
 
+// Get live application stats: All authenticated 5-tier roles
+router.get(
+  '/stats',
+  requireRole('SUPER_ADMIN', 'TENANT_OWNER', 'TENANT_ADMIN', 'TENANT_TECH', 'TENANT_MARKETING'),
+  (req, res, next) => controller.stats(req, res, next)
+);
+
 // Get application by ID: All authenticated 5-tier roles
 router.get(
   '/:id',

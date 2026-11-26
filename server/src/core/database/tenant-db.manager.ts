@@ -43,15 +43,24 @@ export function getTenantConnection(dbName?: string): Connection {
   return mongoose.connection.useDb(dbName, { useCache: true });
 }
 
+const initializedTenantIndexes = new Set<string>();
+
 /**
  * Resolves a Mongoose Model bound to either the specified dedicated DB
  * or the master database connection. Reuses schemas cleanly via Mongoose's
- * cached connection registry.
+ * cached connection registry, and ensures tenant-only indexes are created
+ * inside the dedicated tenant database without polluting Master DB.
  */
 export function getScopedModel<T>(baseModel: Model<T>, dbName?: string): Model<T> {
   const conn = getTenantConnection(dbName);
   if (conn === mongoose.connection) {
     return baseModel;
   }
-  return conn.model(baseModel.modelName, baseModel.schema as never) as unknown as Model<T>;
+  const scopedModel = conn.model(baseModel.modelName, baseModel.schema as never) as unknown as Model<T>;
+  const cacheKey = `${dbName}:${baseModel.modelName}`;
+  if (!initializedTenantIndexes.has(cacheKey)) {
+    initializedTenantIndexes.add(cacheKey);
+    void scopedModel.createIndexes().catch(() => {});
+  }
+  return scopedModel;
 }

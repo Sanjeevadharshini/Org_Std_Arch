@@ -10,7 +10,7 @@ export class ApplicationRepository extends BaseTenantRepository<ApplicationDocum
   public async findByAppId(appId: string): Promise<ApplicationDocument | null> {
     const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
-    return this.model
+    return this.activeModel
       .findOne({
         ...(isSuper ? {} : { tenantId }),
         appId: appId.toLowerCase(),
@@ -22,7 +22,7 @@ export class ApplicationRepository extends BaseTenantRepository<ApplicationDocum
   public async findByApiKey(apiKey: string): Promise<ApplicationDocument | null> {
     const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
-    return this.model
+    return this.activeModel
       .findOne({
         ...(isSuper ? {} : { tenantId }),
         apiKey,
@@ -34,10 +34,33 @@ export class ApplicationRepository extends BaseTenantRepository<ApplicationDocum
   public async countActive(): Promise<number> {
     const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
-    return this.model.countDocuments({
+    return this.activeModel.countDocuments({
       ...(isSuper ? {} : { tenantId }),
       isActive: true,
       isDeleted: { $ne: true }
     });
+  }
+
+  public async getStats(appIds?: string[]): Promise<{
+    total: number;
+    active: number;
+    inactive: number;
+    verified: number;
+  }> {
+    const baseFilter: Record<string, unknown> = {
+      isDeleted: { $ne: true }
+    };
+    if (appIds !== undefined) {
+      baseFilter.appId = { $in: appIds };
+    }
+
+    const [total, active, inactive, verified] = await Promise.all([
+      this.activeModel.countDocuments(baseFilter),
+      this.activeModel.countDocuments({ ...baseFilter, isActive: true }),
+      this.activeModel.countDocuments({ ...baseFilter, isActive: false }),
+      this.activeModel.countDocuments({ ...baseFilter, lastPingStatus: 'success' })
+    ]);
+
+    return { total, active, inactive, verified };
   }
 }

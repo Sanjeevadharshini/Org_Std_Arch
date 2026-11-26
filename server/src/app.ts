@@ -10,8 +10,8 @@ import { NotFoundError } from './utils/errors.js';
 import { authRoutes } from './modules/auth/auth.routes.js';
 import { tenantRoutes } from './modules/tenants/tenant.routes.js';
 import { userRoutes } from './modules/users/user.routes.js';
+import { applicationRoutes } from './modules/applications/application.routes.js';
 // Phase-by-phase modules (enabled as each screen moves to dedicated tenant DB):
-// import { applicationRoutes } from './modules/applications/application.routes.js';
 // import { metaHealthRoutes } from './modules/meta-health/meta-health.routes.js';
 // import { templateRoutes } from './modules/templates/template.routes.js';
 // import { messageRoutes } from './modules/messages/message.routes.js';
@@ -61,12 +61,12 @@ export function createApp(): Express {
   // Global API Rate Limiting (DDoS protection)
   app.use('/api', globalRateLimiter);
 
-  // Master API v1 routes (Auth, Tenants & Users active)
+  // Master API v1 routes (Auth, Tenants, Users & Applications active)
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/tenants', tenantRoutes);
   app.use('/api/v1/users', userRoutes);
+  app.use('/api/v1/applications', applicationRoutes);
   // Upcoming phase-by-phase modules:
-  // app.use('/api/v1/applications', applicationRoutes);
   // app.use('/api/v1/meta-health', metaHealthRoutes);
   // app.use('/api/v1/templates', templateRoutes);
   // app.use('/api/v1/messages', messageRoutes);

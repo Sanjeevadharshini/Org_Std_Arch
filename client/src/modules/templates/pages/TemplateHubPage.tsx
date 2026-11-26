@@ -87,9 +87,9 @@ export const TemplateHubPage: React.FC = () => {
   const fetchApplications = useCallback(async () => {
     try {
       const data = await applicationService.getApplications({ limit: 100 });
-      setApplications(data.applications);
-      if (data.applications.length > 0 && !selectedAppId) {
-        setSelectedAppId(data.applications[0].appId);
+      setApplications(data.items);
+      if (data.items.length > 0 && !selectedAppId) {
+        setSelectedAppId(data.items[0].appId);
       }
     } catch {
       // Non-blocking

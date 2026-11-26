@@ -2,6 +2,7 @@ import { api } from './api';
 import type { ApiResponse } from '../types/api.types';
 import type {
   Application,
+  ApplicationStats,
   CreateApplicationPayload,
   UpdateApplicationPayload,
   ApplicationFilterQuery,
@@ -10,20 +11,28 @@ import type {
 
 export const applicationService = {
   async getApplications(query: ApplicationFilterQuery = {}): Promise<{
-    applications: Application[];
+    items: Application[];
     total: number;
     page: number;
     limit: number;
     totalPages: number;
   }> {
     const res = await api.get<ApiResponse<Application[]>>('/v1/applications', { params: query });
+    if (!res.data.meta) {
+      throw new Error('Missing pagination metadata from /v1/applications response.');
+    }
     return {
-      applications: res.data.data || [],
-      total: res.data.meta?.total ?? (res.data.data ? res.data.data.length : 0),
-      page: res.data.meta?.page ?? 1,
-      limit: res.data.meta?.limit ?? 10,
-      totalPages: res.data.meta?.totalPages ?? 1
+      items: res.data.data,
+      total: res.data.meta.total,
+      page: res.data.meta.page,
+      limit: res.data.meta.limit,
+      totalPages: res.data.meta.totalPages
     };
+  },
+
+  async getApplicationStats(): Promise<ApplicationStats> {
+    const res = await api.get<ApiResponse<ApplicationStats>>('/v1/applications/stats');
+    return res.data.data;
   },
 
   async getApplicationById(id: string): Promise<Application> {

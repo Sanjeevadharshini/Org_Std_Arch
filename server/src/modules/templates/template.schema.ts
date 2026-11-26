@@ -31,7 +31,9 @@ const templateSchema = new Schema<TemplateDocument>(
     deletedBy: { type: String }
   },
   {
-    timestamps: true
+    timestamps: true,
+    autoCreate: false,
+    autoIndex: false
   }
 );
 

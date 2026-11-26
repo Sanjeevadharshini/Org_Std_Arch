@@ -300,19 +300,19 @@ export const UserListPage: React.FC = () => {
 
 
 
-  // Load Registered Applications for Multi-Select Assignment (only when Applications module is enabled)
+  // Load Registered Applications for Multi-Select Assignment (only when Applications module is enabled & tenant is selected)
   const fetchApplicationsList = useCallback(async () => {
-    if (!APPS_SCREEN_ENABLED) {
+    if (!APPS_SCREEN_ENABLED || (isSuperAdmin && !selectedTenantId)) {
       setApplications([]);
       return;
     }
     try {
       const data = await applicationService.getApplications({ limit: 100 });
-      setApplications(data.applications);
+      setApplications(data.items);
     } catch {
       // Non-blocking
     }
-  }, []);
+  }, [isSuperAdmin, selectedTenantId]);
 
   useEffect(() => {
     fetchApplicationsList();

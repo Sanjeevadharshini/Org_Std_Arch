@@ -6,7 +6,6 @@ import {
   Key,
   Copy,
   Check,
-  Activity,
   RefreshCw,
   Eye,
   EyeOff,
@@ -20,20 +19,24 @@ import {
   Pencil,
   Power,
   X,
-  FilterX
+  FilterX,
+  Building2
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Swal from 'sweetalert2';
 
 import { applicationService } from '../../../services/application.service';
 import { authService } from '../../../services/auth.service';
+import { tenantService } from '../../../services/tenant.service';
 import { getErrorMessage, getApiFieldErrors } from '../../../services/api';
 import type {
   Application,
+  ApplicationStats,
   CreateApplicationPayload,
   UpdateApplicationPayload,
   ApplicationEvent
 } from '../../../types/application.types';
+import type { Tenant } from '../../../types/tenant.types';
 import { useDisclosure } from '../../../hooks';
 import {
   Button,
@@ -49,10 +52,34 @@ import { EmptyState, PageHeader } from '../../../components/common';
 
 export const ApplicationListPage: React.FC = () => {
   const currentUser = authService.getCurrentUser();
+  const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
   const canManageApps =
-    currentUser?.role === 'SUPER_ADMIN' || currentUser?.role === 'TENANT_OWNER';
+    currentUser?.role === 'SUPER_ADMIN' ||
+    currentUser?.role === 'TENANT_OWNER' ||
+    currentUser?.role === 'TENANT_ADMIN' ||
+    currentUser?.role === 'TENANT_TECH';
+  const canDeleteApps =
+    currentUser?.role === 'SUPER_ADMIN' ||
+    currentUser?.role === 'TENANT_OWNER' ||
+    currentUser?.role === 'TENANT_ADMIN';
+
+  const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [selectedTenantId, setSelectedTenantId] = useState<string | null>(() =>
+    isSuperAdmin ? localStorage.getItem('triune_active_tenant_id') : null
+  );
+  const activeTenant = useMemo(
+    () => (selectedTenantId ? tenants.find((t) => t._id === selectedTenantId) || null : null),
+    [tenants, selectedTenantId]
+  );
 
   const [applications, setApplications] = useState<Application[]>([]);
+  const [appStats, setAppStats] = useState<ApplicationStats>({
+    total: 0,
+    active: 0,
+    inactive: 0,
+    verified: 0
+  });
+  const [statsLoaded, setStatsLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -134,8 +161,50 @@ export const ApplicationListPage: React.FC = () => {
     onOpenView();
   };
 
-  // Fetch applications list
+  const fetchTenants = useCallback(async () => {
+    if (!isSuperAdmin) return;
+    try {
+      const res = await tenantService.getTenants({ limit: 100 });
+      setTenants(res.items);
+      const storedId = localStorage.getItem('triune_active_tenant_id');
+      if (storedId && !res.items.some((t) => t._id === storedId)) {
+        localStorage.removeItem('triune_active_tenant_id');
+        setSelectedTenantId(null);
+      }
+    } catch {
+      // Non-blocking
+    }
+  }, [isSuperAdmin]);
+
+  useEffect(() => {
+    fetchTenants();
+  }, [fetchTenants]);
+
+  const handleSelectTenant = (tenantId: string | null) => {
+    if (tenantId) {
+      localStorage.setItem('triune_active_tenant_id', tenantId);
+    } else {
+      localStorage.removeItem('triune_active_tenant_id');
+    }
+    setSelectedTenantId(tenantId);
+    setPage(1);
+    setSearch('');
+    setActiveSearch('');
+    setStatusFilter(null);
+  };
+
+  // Fetch applications list & live DB stats
   const fetchApplications = useCallback(async () => {
+    if (isSuperAdmin && !selectedTenantId) {
+      setApplications([]);
+      setTotalPages(1);
+      setTotalCount(0);
+      setStatsLoaded(false);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
       setError(null);
@@ -149,18 +218,31 @@ export const ApplicationListPage: React.FC = () => {
       if (statusFilter === 'active') query.isActive = true;
       if (statusFilter === 'inactive') query.isActive = false;
 
-      const data = await applicationService.getApplications(query);
-      setApplications(data.applications);
+      const [data, stats] = await Promise.all([
+        applicationService.getApplications(query),
+        applicationService.getApplicationStats().catch(() => null)
+      ]);
+      setApplications(data.items);
       setTotalPages(data.totalPages);
       setTotalCount(data.total);
+      if (stats) {
+        setAppStats(stats);
+        setStatsLoaded(true);
+      } else {
+        setStatsLoaded(false);
+      }
     } catch (err: unknown) {
+      if ((err as any)?.response?.status === 403) {
+        window.dispatchEvent(new CustomEvent('auth:session-changed'));
+        return;
+      }
       const msg = getErrorMessage(err);
       setError(msg);
       toast.error('Failed to load registered applications', { description: msg });
     } finally {
       setLoading(false);
     }
-  }, [page, limit, activeSearch, statusFilter]);
+  }, [isSuperAdmin, selectedTenantId, page, limit, activeSearch, statusFilter]);
 
   useEffect(() => {
     fetchApplications();
@@ -514,12 +596,11 @@ export const ApplicationListPage: React.FC = () => {
     []
   );
 
-  // Compute summary stats
-  const activeCount = useMemo(() => applications.filter((a) => a.isActive).length, [applications]);
-  const verifiedCount = useMemo(
-    () => applications.filter((a) => a.lastPingStatus === 'success').length,
-    [applications]
-  );
+  // Live DB summary stats (show 'N/A' if stats failed to load)
+  const totalStat = statsLoaded ? appStats.total : 'N/A';
+  const activeCount = statsLoaded ? appStats.active : 'N/A';
+  const verifiedCount = statsLoaded ? appStats.verified : 'N/A';
+  const inactiveCount = statsLoaded ? appStats.inactive : 'N/A';
 
   // Check if any filter or search is active
   const isFiltering = Boolean(activeSearch || statusFilter);
@@ -551,9 +632,13 @@ export const ApplicationListPage: React.FC = () => {
       {/* High-UI Header with Outline Button */}
       <PageHeader
         title="Applications & Webhook Hub"
-        description="Provision live developer API keys, register external services, and verify real-time webhook endpoints."
+        description={
+          isSuperAdmin && activeTenant
+            ? `Managing developer API keys & webhooks inside workspace "${activeTenant.name}" (${activeTenant.keyword}).`
+            : 'Provision live developer API keys, register external services, and verify real-time webhook endpoints.'
+        }
         actions={
-          canManageApps ? (
+          canManageApps && (!isSuperAdmin || Boolean(selectedTenantId)) ? (
             <Button
               variant="outline"
               onClick={onOpenAdd}
@@ -565,6 +650,76 @@ export const ApplicationListPage: React.FC = () => {
         }
       />
 
+      {/* Super Admin Tenant Workspace Selector */}
+      {isSuperAdmin && (
+        <div
+          style={{
+            padding: '14px 16px',
+            marginBottom: '16px',
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border)',
+            borderRadius: '10px',
+            boxShadow: 'var(--card-shadow)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '16px',
+            flexWrap: 'wrap',
+            position: 'relative',
+            zIndex: 40,
+            overflow: 'visible'
+          }}
+        >
+          <div style={{ flex: '1 1 300px', maxWidth: '420px' }}>
+            <Dropdown
+              label="Select Tenant Workspace"
+              options={tenants.map((t) => ({
+                value: t._id,
+                label: `${t.name} (${t.keyword})`,
+                subLabel: `${t.ownerEmail ?? 'N/A'} • ${t.status.toUpperCase()}`
+              }))}
+              value={selectedTenantId}
+              onChange={handleSelectTenant}
+              placeholder="Choose a tenant workspace..."
+              searchable
+              clearable
+            />
+          </div>
+
+          {activeTenant ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <Badge variant="primary">Keyword: {activeTenant.keyword}</Badge>
+              <Badge variant={activeTenant.status === 'active' ? 'success' : 'neutral'}>
+                {activeTenant.status === 'active' ? 'Active' : 'Inactive'}
+              </Badge>
+            </div>
+          ) : (
+            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+              Applications are scoped to each tenant's dedicated database. Select a workspace above.
+            </span>
+          )}
+        </div>
+      )}
+
+      {isSuperAdmin && !selectedTenantId ? (
+        <div
+          className="card"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border)',
+            borderRadius: '12px',
+            padding: '48px 20px',
+            boxShadow: 'var(--card-shadow)'
+          }}
+        >
+          <EmptyState
+            title="Select a Tenant Workspace"
+            description="Choose a tenant from the workspace selector above to view, register, or test its applications."
+            icon={<Building2 size={32} style={{ color: 'var(--primary)' }} />}
+          />
+        </div>
+      ) : (
+        <>
       {/* Analytics Stat Cards - Slim & Compact for Data Density */}
       <div
         style={{
@@ -577,26 +732,26 @@ export const ApplicationListPage: React.FC = () => {
         <StatCard
           compact
           title="Total Registered Apps"
-          value={totalCount}
+          value={totalStat}
           icon={<Key size={18} />}
         />
         <StatCard
           compact
           title="Active Integrations"
           value={activeCount}
-          icon={<Radio size={18} />}
+          icon={<Radio size={18} style={{ color: 'var(--success)' }} />}
         />
         <StatCard
           compact
           title="Webhooks Verified"
           value={verifiedCount}
-          icon={<ShieldCheck size={18} />}
+          icon={<ShieldCheck size={18} style={{ color: 'var(--primary)' }} />}
         />
         <StatCard
           compact
-          title="Default Rate Limit"
-          value="120 req/m"
-          icon={<Activity size={18} />}
+          title="Inactive"
+          value={inactiveCount}
+          icon={<Power size={18} style={{ color: 'var(--danger)' }} />}
         />
       </div>
 
@@ -975,14 +1130,16 @@ export const ApplicationListPage: React.FC = () => {
                                 <RefreshCw size={15} />
                               </button>
 
-                              <button
-                                className="btn-icon"
-                                onClick={() => handleDelete(app)}
-                                title="Delete Application"
-                                style={{ color: 'var(--danger)' }}
-                              >
-                                <Trash2 size={15} />
-                              </button>
+                              {canDeleteApps && (
+                                <button
+                                  className="btn-icon"
+                                  onClick={() => handleDelete(app)}
+                                  title="Delete Application"
+                                  style={{ color: 'var(--danger)' }}
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              )}
                             </>
                           ) : (
                             <button
@@ -1606,7 +1763,7 @@ export const ApplicationListPage: React.FC = () => {
               }}
             >
               <div style={{ fontSize: '12.5px', color: 'var(--text-muted)' }}>
-                Rate Limit: <strong style={{ color: 'var(--text-primary)' }}>{viewingApp.rateLimitPerMinute} req/m</strong>
+                Rate Limit: <strong style={{ color: 'var(--text-primary)' }}>{viewingApp.rateLimitPerMinute ?? 'N/A'} req/m</strong>
               </div>
               <Button
                 variant="outline"
@@ -1621,6 +1778,8 @@ export const ApplicationListPage: React.FC = () => {
           </div>
         )}
       </Modal>
+        </>
+      )}
     </div>
   );
 };

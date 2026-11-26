@@ -72,7 +72,7 @@ export const APP_SCREENS: AppScreenConfig[] = [
     label: 'Applications',
     mobileLabel: 'Applications & Webhooks',
     icon: KeyRound,
-    enabled: false,
+    enabled: true,
     allowedRoles: ALL_FIVE_ROLES,
     desktopNav: true,
     mobileNav: true

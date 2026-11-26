@@ -57,3 +57,10 @@ export interface PingResult {
   message: string;
   testedUrl: string;
 }
+
+export interface ApplicationStats {
+  total: number;
+  active: number;
+  inactive: number;
+  verified: number;
+}

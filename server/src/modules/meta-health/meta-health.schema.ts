@@ -51,7 +51,9 @@ const metaHealthSchema = new Schema<MetaHealthDocument>(
     deletedBy: { type: String }
   },
   {
-    timestamps: true
+    timestamps: true,
+    autoCreate: false,
+    autoIndex: false
   }
 );
 

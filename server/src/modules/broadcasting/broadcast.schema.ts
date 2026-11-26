@@ -45,7 +45,9 @@ const broadcastCampaignSchema = new Schema<BroadcastCampaignDocument>(
   },
   {
     timestamps: true,
-    versionKey: false
+    versionKey: false,
+    autoCreate: false,
+    autoIndex: false
   }
 );
 
@@ -83,7 +85,9 @@ const messageLogSchema = new Schema<MessageLogDocument>(
   },
   {
     timestamps: true,
-    versionKey: false
+    versionKey: false,
+    autoCreate: false,
+    autoIndex: false
   }
 );
 

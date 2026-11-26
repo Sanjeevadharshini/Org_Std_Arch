@@ -61,17 +61,30 @@ export class ApplicationService {
         'messages.failed'
       ],
       templateKeywords: input.templateKeywords || [],
-      rateLimitPerMinute: input.rateLimitPerMinute || 120,
+      rateLimitPerMinute: input.rateLimitPerMinute ?? 120,
       isActive: true,
       lastPingStatus: 'pending'
     });
 
     // Auto-link existing Meta templates matching this application's keywords
     if (created.templateKeywords && created.templateKeywords.length > 0) {
-      await this.templateService.reTagTemplatesForApplication(created.appId, created.templateKeywords);
+      try {
+        await this.templateService.reTagTemplatesForApplication(created.appId, created.templateKeywords);
+      } catch {
+        // Non-blocking while Templates module is not yet active
+      }
     }
 
     return created;
+  }
+
+  public async getApplicationStats(appIds?: string[]): Promise<{
+    total: number;
+    active: number;
+    inactive: number;
+    verified: number;
+  }> {
+    return this.appRepo.getStats(appIds);
   }
 
   public async getApplicationById(id: string): Promise<ApplicationDocument> {

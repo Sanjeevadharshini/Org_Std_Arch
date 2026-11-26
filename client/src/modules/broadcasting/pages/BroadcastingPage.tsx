@@ -15,7 +15,7 @@ export const BroadcastingPage: React.FC = () => {
   const fetchApplications = useCallback(async () => {
     try {
       const res = await applicationService.getApplications({ limit: 100 });
-      setApplications(res.applications || []);
+      setApplications(res.items);
     } catch (err: unknown) {
       console.warn('Could not load applications for broadcasting:', err);
     }
