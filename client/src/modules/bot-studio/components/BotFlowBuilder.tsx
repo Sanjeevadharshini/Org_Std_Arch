@@ -494,10 +494,10 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
     try {
       setLoadingTemplates(true);
       const res = await templateService.getTemplates({ status: 'APPROVED', limit: 100 });
-      setApprovedTemplates(res.templates || []);
+      setApprovedTemplates(res.items);
 
       if (initialFlow?.metaTemplateName) {
-        const found = res.templates.find((t) => t.name === initialFlow.metaTemplateName);
+        const found = res.items.find((t) => t.name === initialFlow.metaTemplateName);
         if (found) {
           setCurrentTemplate(found);
           const buttonsComp = found.components?.find((c) => c.type === 'BUTTONS');

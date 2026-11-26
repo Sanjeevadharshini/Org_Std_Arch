@@ -92,7 +92,7 @@ export const NewBroadcastView: React.FC<NewBroadcastViewProps> = ({
     try {
       setLoadingTemplates(true);
       const res = await templateService.getTemplates({ status: 'APPROVED', limit: 100 });
-      setApprovedTemplates(res.templates || []);
+      setApprovedTemplates(res.items);
     } catch (err: unknown) {
       console.warn('Could not load approved templates:', err);
     } finally {

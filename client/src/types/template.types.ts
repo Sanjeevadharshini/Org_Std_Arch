@@ -66,3 +66,11 @@ export interface SyncTemplatesResult {
   source: 'live_meta' | 'fallback_cache';
   message: string;
 }
+
+export interface TemplateStats {
+  total: number;
+  approved: number;
+  utility: number;
+  marketing: number;
+  authentication: number;
+}

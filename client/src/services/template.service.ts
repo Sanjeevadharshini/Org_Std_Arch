@@ -2,6 +2,7 @@ import { api } from './api';
 import type { ApiResponse } from '../types/api.types';
 import type {
   Template,
+  TemplateStats,
   SendTemplatePayload,
   SendTemplateResult,
   SyncTemplatesResult
@@ -19,22 +20,29 @@ export const templateService = {
     applicationId?: string;
     search?: string;
   }): Promise<{
-    templates: Template[];
+    items: Template[];
     page: number;
     limit: number;
     total: number;
     totalPages: number;
   }> {
     const res = await api.get<ApiResponse<Template[]>>('/v1/templates', { params });
-    const meta = res.data.meta;
+    if (!res.data.meta) {
+      throw new Error('Missing pagination metadata from /v1/templates response.');
+    }
 
     return {
-      templates: res.data.data,
-      page: meta?.page ?? 1,
-      limit: meta?.limit ?? 20,
-      total: meta?.total ?? res.data.data.length,
-      totalPages: meta?.totalPages ?? 1
+      items: res.data.data,
+      page: res.data.meta.page,
+      limit: res.data.meta.limit,
+      total: res.data.meta.total,
+      totalPages: res.data.meta.totalPages
     };
+  },
+
+  async getTemplateStats(): Promise<TemplateStats> {
+    const res = await api.get<ApiResponse<TemplateStats>>('/v1/templates/stats');
+    return res.data.data;
   },
 
   /**

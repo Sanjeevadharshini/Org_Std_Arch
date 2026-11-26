@@ -11,9 +11,9 @@ import { authRoutes } from './modules/auth/auth.routes.js';
 import { tenantRoutes } from './modules/tenants/tenant.routes.js';
 import { userRoutes } from './modules/users/user.routes.js';
 import { applicationRoutes } from './modules/applications/application.routes.js';
+import { metaHealthRoutes } from './modules/meta-health/meta-health.routes.js';
+import { templateRoutes } from './modules/templates/template.routes.js';
 // Phase-by-phase modules (enabled as each screen moves to dedicated tenant DB):
-// import { metaHealthRoutes } from './modules/meta-health/meta-health.routes.js';
-// import { templateRoutes } from './modules/templates/template.routes.js';
 // import { messageRoutes } from './modules/messages/message.routes.js';
 // import { botFlowRoutes } from './modules/bot-flows/bot-flow.routes.js';
 // import { broadcastRoutes } from './modules/broadcasting/broadcast.routes.js';
@@ -66,9 +66,9 @@ export function createApp(): Express {
   app.use('/api/v1/tenants', tenantRoutes);
   app.use('/api/v1/users', userRoutes);
   app.use('/api/v1/applications', applicationRoutes);
+  app.use('/api/v1/meta-health', metaHealthRoutes);
+  app.use('/api/v1/templates', templateRoutes);
   // Upcoming phase-by-phase modules:
-  // app.use('/api/v1/meta-health', metaHealthRoutes);
-  // app.use('/api/v1/templates', templateRoutes);
   // app.use('/api/v1/messages', messageRoutes);
   // app.use('/api/v1/bot-flows', botFlowRoutes);
   // app.use('/api/v1/broadcasting', broadcastRoutes);

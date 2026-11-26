@@ -1,15 +1,20 @@
 import { TemplateRepository } from './template.repository.js';
-import { TemplateDocument, TemplateModel } from './template.schema.js';
+import { TemplateDocument } from './template.schema.js';
 import { ApplicationModel } from '../applications/application.schema.js';
+import { MetaHealthRepository } from '../meta-health/meta-health.repository.js';
 import { PaginatedResult, QueryOptions } from '../../core/database/base-tenant.repository.js';
 import { tenantContext } from '../../core/database/tenant-context.js';
+import { getScopedModel } from '../../core/database/tenant-db.manager.js';
 import { NotFoundError, ValidationError, ForbiddenError } from '../../utils/errors.js';
 import { env } from '../../config/env.js';
 import { SendTemplateMessagePayload, SendTemplateResponse } from './template.types.js';
 import { MessageLogModel } from '../broadcasting/broadcast.schema.js';
 
 export class TemplateService {
-  constructor(private readonly templateRepo: TemplateRepository = new TemplateRepository()) {}
+  constructor(
+    private readonly templateRepo: TemplateRepository = new TemplateRepository(),
+    private readonly metaHealthRepo: MetaHealthRepository = new MetaHealthRepository()
+  ) {}
 
   /**
    * 1-Click Sync with Official Meta Graph API
@@ -20,22 +25,25 @@ export class TemplateService {
     source: 'live_meta';
     message: string;
   }> {
-    const isSuper = tenantContext.isSuperAdmin();
-    if (!isSuper) {
-      throw new ForbiddenError('Only Super Admin is authorized to trigger Meta Template Synchronization.');
-    }
-
     const tenantId = tenantContext.getTenantId();
+    const dbName = tenantContext.getDbName();
     const version = env.META_GRAPH_VERSION || 'v21.0';
-    const wabaId = env.DEFAULT_WABA_ID || '2119684115586236';
     const token = env.META_ACCESS_TOKEN;
 
     if (!token) {
       throw new ValidationError('META_ACCESS_TOKEN is not configured in server environment.');
     }
 
+    const metaHealth = await this.metaHealthRepo.getTenantHealth();
+    if (!metaHealth?.wabaId) {
+      throw new ValidationError('Meta WABA ID is not configured for this workspace. Please configure it in Account Health first.');
+    }
+    const wabaId = metaHealth.wabaId;
+
+    const scopedAppModel = getScopedModel(ApplicationModel, dbName);
+
     // Load all active registered applications for dynamic template tagging
-    const registeredApps = await ApplicationModel.find({
+    const registeredApps = await scopedAppModel.find({
       isActive: true,
       isDeleted: { $ne: true }
     }).select('appId name templateKeywords').lean();
@@ -49,8 +57,6 @@ export class TemplateService {
           'Content-Type': 'application/json'
         }
       });
-      console.log(`https://graph.facebook.com/${version}/${wabaId}/message_templates?limit=100`)
-      console.log(token)
       const json = (await res.json()) as any;
 
       if (json.error) {
@@ -67,10 +73,7 @@ export class TemplateService {
 
     // Prune templates in DB that were removed from Meta WABA
     const activeMetaNames = metaTemplates.map((t) => t.name);
-    await TemplateModel.deleteMany({
-      tenantId,
-      name: { $nin: activeMetaNames }
-    });
+    await this.templateRepo.deleteRemovedTemplates(tenantId, activeMetaNames);
 
     let syncedCount = 0;
 
@@ -166,15 +169,17 @@ export class TemplateService {
       ];
     }
 
-    let result = await this.templateRepo.find(queryFilter, options);
+    return this.templateRepo.find(queryFilter, options);
+  }
 
-    // Initial sync from live Meta if cache is completely empty
-    if (result.total === 0 && !filter.search && (!filter.status || filter.status === 'ALL') && isSuper) {
-      await this.syncTemplatesWithMeta();
-      result = await this.templateRepo.find(queryFilter, options);
-    }
-
-    return result;
+  public async getTemplateStats(allowedAppIds?: string[]): Promise<{
+    total: number;
+    approved: number;
+    utility: number;
+    marketing: number;
+    authentication: number;
+  }> {
+    return this.templateRepo.getStats(allowedAppIds);
   }
 
   /**
@@ -188,16 +193,7 @@ export class TemplateService {
     if (allKws.length === 0) return;
 
     const regexes = allKws.map((k) => new RegExp(k, 'i'));
-
-    await TemplateModel.updateMany(
-      {
-        name: { $in: regexes },
-        isDeleted: { $ne: true }
-      },
-      {
-        $addToSet: { applicationIds: appId }
-      }
-    );
+    await this.templateRepo.reTagByKeywords(appId, regexes);
   }
 
   /**
@@ -219,9 +215,12 @@ export class TemplateService {
     allowedPool?: string[]
   ): Promise<SendTemplateResponse> {
     const isSuper = tenantContext.isSuperAdmin();
+    const dbName = tenantContext.getDbName();
+    const scopedAppModel = getScopedModel(ApplicationModel, dbName);
+    const scopedMessageLogModel = getScopedModel(MessageLogModel, dbName);
 
     // 1. Verify Application exists, is active, and requester has access
-    const app = await ApplicationModel.findOne({
+    const app = await scopedAppModel.findOne({
       appId: payload.applicationId,
       isActive: true,
       isDeleted: { $ne: true }
@@ -247,12 +246,17 @@ export class TemplateService {
     }
 
     const version = env.META_GRAPH_VERSION || 'v21.0';
-    const phoneId = env.DEFAULT_PHONE_NUMBER_ID || '1319986831209104';
     const token = env.META_ACCESS_TOKEN;
 
     if (!token) {
       throw new ValidationError('META_ACCESS_TOKEN is not configured in server environment. Live dispatch requires Meta credentials.');
     }
+
+    const metaHealth = await this.metaHealthRepo.getTenantHealth();
+    if (!metaHealth?.phoneNumberId) {
+      throw new ValidationError('Meta Phone Number ID is not configured for this workspace. Please configure it in Account Health first.');
+    }
+    const phoneId = metaHealth.phoneNumberId;
 
     // 3. Construct Meta Cloud API components structure
     const components: any[] = [];
@@ -375,7 +379,7 @@ export class TemplateService {
 
       if (json.messages && json.messages[0]?.id) {
         const wamid = json.messages[0].id;
-        await MessageLogModel.create({
+        await scopedMessageLogModel.create({
           tenantId,
           source: 'PLAYGROUND',
           campaignTitle: 'Template Playground Test',
@@ -403,7 +407,7 @@ export class TemplateService {
 
       if (json.error) {
         const errMsg = `Meta API Error (${json.error.code}): ${json.error.message}`;
-        await MessageLogModel.create({
+        await scopedMessageLogModel.create({
           tenantId,
           source: 'PLAYGROUND',
           campaignTitle: 'Template Playground Test',

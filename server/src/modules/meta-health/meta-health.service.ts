@@ -8,7 +8,7 @@ import {
   CodeVerificationStatus,
   QualityRating
 } from './meta-health.types.js';
-import { NotFoundError } from '../../utils/errors.js';
+import { NotFoundError, ValidationError } from '../../utils/errors.js';
 import { env } from '../../config/env.js';
 
 export class MetaHealthService {
@@ -112,78 +112,48 @@ export class MetaHealthService {
 
   /**
    * Retrieves the current Meta Account Health for the active tenant.
-   * Connects to live Meta account using credentials from env if not configured.
+   * Returns null when the tenant has not configured Meta Cloud API credentials yet.
    */
-  public async getAccountHealth(): Promise<MetaHealthDocument> {
-    let health = await this.metaRepo.getTenantHealth();
-
-    const targetPhoneId = env.DEFAULT_PHONE_NUMBER_ID || '1319986831209104';
-    const targetWabaId = env.DEFAULT_WABA_ID || '2119684115586236';
-
-    if (!health) {
-      // Fetch live data on initial creation if token exists
-      const live = await this.fetchLiveMetaGraphData(targetPhoneId, targetWabaId);
-
-      const messagingTier = (live.phoneData?.messaging_limit_tier || 'TIER_250') as WabaTier;
-      const tierLimit = this.mapTierLimit(messagingTier);
-
-      health = await this.metaRepo.create({
-        wabaId: targetWabaId,
-        businessManagerId: targetWabaId,
-        businessName: live.wabaData?.name || 'Test Messaging Account',
-        phoneNumberId: targetPhoneId,
-        displayPhoneNumber: live.phoneData?.display_phone_number || '+1 555-606-3433',
-        verifiedName: live.phoneData?.verified_name || 'Test Number',
-        nameStatus: (live.phoneData?.name_status || 'AVAILABLE_WITHOUT_REVIEW') as NameStatus,
-        codeVerificationStatus: (live.phoneData?.code_verification_status || 'EXPIRED') as CodeVerificationStatus,
-        messagingTier,
-        tierLimit,
-        current24HrUsage: 0,
-        qualityRating: (live.phoneData?.quality_rating || 'GREEN') as QualityRating,
-        isAccountRestricted: false,
-        graphApiVersion: env.META_GRAPH_VERSION || 'v21.0',
-        lastSyncedAt: new Date(),
-        lastSyncStatus: live.phoneData ? 'success' : 'failed',
-        tokenExpiresAt: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000)
-      });
-    } else if (health.wabaId.startsWith('waba_') || health.phoneNumberId.startsWith('phone_')) {
-      // Auto-migrate old dummy records to the live Meta account credentials
-      const live = await this.fetchLiveMetaGraphData(targetPhoneId, targetWabaId);
-      const messagingTier = (live.phoneData?.messaging_limit_tier || 'TIER_250') as WabaTier;
-      const tierLimit = this.mapTierLimit(messagingTier);
-
-      const updated = await this.metaRepo.updateById(health._id.toString(), {
-        wabaId: targetWabaId,
-        businessManagerId: targetWabaId,
-        businessName: live.wabaData?.name || 'Test Messaging Account',
-        phoneNumberId: targetPhoneId,
-        displayPhoneNumber: live.phoneData?.display_phone_number || '+1 555-606-3433',
-        verifiedName: live.phoneData?.verified_name || 'Test Number',
-        nameStatus: (live.phoneData?.name_status || 'AVAILABLE_WITHOUT_REVIEW') as NameStatus,
-        codeVerificationStatus: (live.phoneData?.code_verification_status || 'EXPIRED') as CodeVerificationStatus,
-        messagingTier,
-        tierLimit,
-        current24HrUsage: 0,
-        qualityRating: (live.phoneData?.quality_rating || 'GREEN') as QualityRating,
-        lastSyncedAt: new Date(),
-        lastSyncStatus: live.phoneData ? 'success' : 'failed'
-      });
-
-      if (updated) {
-        health = updated;
-      }
-    }
-
-    return health;
+  public async getAccountHealth(): Promise<MetaHealthDocument | null> {
+    return this.metaRepo.getTenantHealth();
   }
 
   /**
-   * Updates Meta Configuration IDs & Phone settings
+   * Creates or updates Meta Configuration IDs & Phone settings for the active tenant.
    */
   public async updateConfig(input: UpdateMetaConfigInput): Promise<MetaHealthDocument> {
-    const health = await this.getAccountHealth();
-    const updated = await this.metaRepo.updateById(health._id.toString(), input);
+    const existing = await this.metaRepo.getTenantHealth();
 
+    if (!existing) {
+      if (!input.wabaId || !input.phoneNumberId) {
+        throw new ValidationError('WABA ID and Phone Number ID are required to configure Meta Cloud API.');
+      }
+
+      const live = await this.fetchLiveMetaGraphData(input.phoneNumberId, input.wabaId);
+      const messagingTier = (live.phoneData?.messaging_limit_tier || 'TIER_250') as WabaTier;
+      const tierLimit = this.mapTierLimit(messagingTier);
+
+      return this.metaRepo.create({
+        wabaId: input.wabaId,
+        businessManagerId: input.businessManagerId || input.wabaId,
+        businessName: input.businessName || live.wabaData?.name || 'N/A',
+        phoneNumberId: input.phoneNumberId,
+        displayPhoneNumber: input.displayPhoneNumber || live.phoneData?.display_phone_number || 'N/A',
+        verifiedName: input.verifiedName || live.phoneData?.verified_name || 'N/A',
+        nameStatus: (live.phoneData?.name_status || 'PENDING') as NameStatus,
+        codeVerificationStatus: (live.phoneData?.code_verification_status || 'NOT_VERIFIED') as CodeVerificationStatus,
+        messagingTier,
+        tierLimit,
+        current24HrUsage: 0,
+        qualityRating: (live.phoneData?.quality_rating || 'UNKNOWN') as QualityRating,
+        isAccountRestricted: false,
+        graphApiVersion: env.META_GRAPH_VERSION || 'v21.0',
+        lastSyncedAt: new Date(),
+        lastSyncStatus: live.phoneData ? 'success' : 'failed'
+      });
+    }
+
+    const updated = await this.metaRepo.updateById(existing._id.toString(), input);
     if (!updated) {
       throw new NotFoundError('Meta Health Profile');
     }
@@ -196,19 +166,20 @@ export class MetaHealthService {
    * Refreshes quality rating, tier status, and real account verification
    */
   public async syncWithMeta(): Promise<SyncResult> {
-    const health = await this.getAccountHealth();
+    const health = await this.metaRepo.getTenantHealth();
+    if (!health || !health.phoneNumberId || !health.wabaId) {
+      throw new ValidationError('Meta Cloud API credentials are not configured for this workspace yet.');
+    }
 
-    const phoneId = health.phoneNumberId || env.DEFAULT_PHONE_NUMBER_ID || '1319986831209104';
-    const wabaId = health.wabaId || env.DEFAULT_WABA_ID || '2119684115586236';
-
-    const live = await this.fetchLiveMetaGraphData(phoneId, wabaId);
+    const live = await this.fetchLiveMetaGraphData(health.phoneNumberId, health.wabaId);
+    const syncSucceeded = Boolean(live.phoneData);
 
     const messagingTier = (live.phoneData?.messaging_limit_tier || health.messagingTier) as WabaTier;
     const tierLimit = this.mapTierLimit(messagingTier);
 
     const updatePayload: Record<string, unknown> = {
       lastSyncedAt: new Date(),
-      lastSyncStatus: live.phoneData ? 'success' : 'failed',
+      lastSyncStatus: syncSucceeded ? 'success' : 'failed',
       tierLimit,
       messagingTier
     };
@@ -239,8 +210,10 @@ export class MetaHealthService {
     }
 
     return {
-      success: true,
-      message: `Account synchronized with Meta Graph API (${env.META_GRAPH_VERSION || 'v21.0'}). Phone: ${updated.displayPhoneNumber}, Rating: ${updated.qualityRating}`,
+      success: syncSucceeded,
+      message: syncSucceeded
+        ? `Account synchronized with Meta Graph API (${env.META_GRAPH_VERSION || 'v21.0'}). Phone: ${updated.displayPhoneNumber}, Rating: ${updated.qualityRating}`
+        : live.error || 'Could not reach Meta Graph API. Check META_ACCESS_TOKEN and configured IDs.',
       syncedAt: new Date(),
       health: updated
     };

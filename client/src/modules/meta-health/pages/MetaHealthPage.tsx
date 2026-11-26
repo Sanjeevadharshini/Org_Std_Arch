@@ -9,19 +9,33 @@ import {
   Copy,
   Check,
   Pencil,
-  AlertCircle
+  AlertCircle,
+  Building2,
+  XCircle
 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { metaHealthService } from '../../../services/meta-health.service';
+import { authService } from '../../../services/auth.service';
+import { tenantService } from '../../../services/tenant.service';
 import { getErrorMessage } from '../../../services/api';
 import type { MetaHealth, UpdateMetaConfigPayload } from '../../../types/meta-health.types';
+import type { Tenant } from '../../../types/tenant.types';
 import { useDisclosure } from '../../../hooks';
-import { Button, Input, Badge, Skeleton, Modal } from '../../../components/ui';
+import { Button, Input, Badge, Skeleton, Modal, Dropdown } from '../../../components/ui';
 import { StatCard } from '../../../components/data-display';
-import { PageHeader } from '../../../components/common';
+import { PageHeader, EmptyState } from '../../../components/common';
 
 export const MetaHealthPage: React.FC = () => {
+  const currentUser = authService.getCurrentUser();
+  const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
+
+  const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [selectedTenantId, setSelectedTenantId] = useState<string | null>(() =>
+    isSuperAdmin ? localStorage.getItem('triune_active_tenant_id') : null
+  );
+  const activeTenant = selectedTenantId ? tenants.find((t) => t._id === selectedTenantId) || null : null;
+
   const [health, setHealth] = useState<MetaHealth | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -38,8 +52,43 @@ export const MetaHealthPage: React.FC = () => {
   const [editVerifiedName, setEditVerifiedName] = useState('');
   const [savingConfig, setSavingConfig] = useState(false);
 
+  const fetchTenants = useCallback(async () => {
+    if (!isSuperAdmin) return;
+    try {
+      const res = await tenantService.getTenants({ limit: 100 });
+      setTenants(res.items);
+      const storedId = localStorage.getItem('triune_active_tenant_id');
+      if (storedId && !res.items.some((t) => t._id === storedId)) {
+        localStorage.removeItem('triune_active_tenant_id');
+        setSelectedTenantId(null);
+      }
+    } catch {
+      // Non-blocking
+    }
+  }, [isSuperAdmin]);
+
+  useEffect(() => {
+    fetchTenants();
+  }, [fetchTenants]);
+
+  const handleSelectTenant = (tenantId: string | null) => {
+    if (tenantId) {
+      localStorage.setItem('triune_active_tenant_id', tenantId);
+    } else {
+      localStorage.removeItem('triune_active_tenant_id');
+    }
+    setSelectedTenantId(tenantId);
+  };
+
   // Fetch Meta Account Health
   const fetchHealth = useCallback(async () => {
+    if (isSuperAdmin && !selectedTenantId) {
+      setHealth(null);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
       setError(null);
@@ -56,7 +105,7 @@ export const MetaHealthPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isSuperAdmin, selectedTenantId]);
 
   useEffect(() => {
     fetchHealth();
@@ -68,7 +117,11 @@ export const MetaHealthPage: React.FC = () => {
       setSyncing(true);
       const result = await metaHealthService.syncWithMeta();
       setHealth(result.health);
-      toast.success(result.message);
+      if (result.success) {
+        toast.success(result.message);
+      } else {
+        toast.error('Meta Sync Failed', { description: result.message });
+      }
     } catch (err: unknown) {
       const msg = getErrorMessage(err);
       toast.error('Meta Sync Failed', { description: msg });
@@ -87,13 +140,12 @@ export const MetaHealthPage: React.FC = () => {
 
   // Open Edit Config Modal
   const handleOpenConfigModal = () => {
-    if (!health) return;
-    setEditWabaId(health.wabaId);
-    setEditBmId(health.businessManagerId);
-    setEditBusinessName(health.businessName);
-    setEditPhoneId(health.phoneNumberId);
-    setEditDisplayPhone(health.displayPhoneNumber);
-    setEditVerifiedName(health.verifiedName);
+    setEditWabaId(health?.wabaId ?? '');
+    setEditBmId(health?.businessManagerId ?? '');
+    setEditBusinessName(health?.businessName && health.businessName !== 'N/A' ? health.businessName : '');
+    setEditPhoneId(health?.phoneNumberId ?? '');
+    setEditDisplayPhone(health?.displayPhoneNumber && health.displayPhoneNumber !== 'N/A' ? health.displayPhoneNumber : '');
+    setEditVerifiedName(health?.verifiedName && health.verifiedName !== 'N/A' ? health.verifiedName : '');
     onOpenEdit();
   };
 
@@ -139,42 +191,119 @@ export const MetaHealthPage: React.FC = () => {
       case 'TIER_UNLIMITED':
         return 'Unlimited Tier';
       default:
-        return tier ? tier.replace('TIER_', 'Tier ') : 'Tier 250';
+        return tier ? tier.replace('TIER_', 'Tier ') : 'N/A';
     }
   };
 
-  const usagePercent = health ? Math.min(100, Math.round((health.current24HrUsage / health.tierLimit) * 100)) : 0;
+  const usagePercent =
+    health && health.tierLimit > 0
+      ? Math.min(100, Math.round((health.current24HrUsage / health.tierLimit) * 100))
+      : 0;
 
   return (
     <div className="page-container" style={{ maxWidth: '1440px' }}>
       {/* High-UI Header */}
       <PageHeader
         title="Meta Live Account Health"
-        description="Real-time WhatsApp Business Account (WABA) messaging tier, quality rating, and Meta Graph API synchronization."
+        description={
+          isSuperAdmin && activeTenant
+            ? `Real-time WhatsApp Business Account (WABA) health for "${activeTenant.name}" (${activeTenant.keyword}).`
+            : 'Real-time WhatsApp Business Account (WABA) messaging tier, quality rating, and Meta Graph API synchronization.'
+        }
         actions={
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <Button
-              variant="outline"
-              onClick={handleOpenConfigModal}
-              disabled={loading || !health}
-              icon={<Pencil size={15} />}
-            >
-              Configure Meta IDs
-            </Button>
-            <Button
-              variant="primary"
-              onClick={handleSync}
-              loading={syncing}
-              disabled={loading}
-              icon={<RefreshCw size={15} className={syncing ? 'animate-spin' : ''} />}
-            >
-              {syncing ? 'Syncing...' : 'Sync with Meta'}
-            </Button>
-          </div>
+          !isSuperAdmin || Boolean(selectedTenantId) ? (
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <Button
+                variant="outline"
+                onClick={handleOpenConfigModal}
+                disabled={loading}
+                icon={<Pencil size={15} />}
+              >
+                Configure Meta IDs
+              </Button>
+              <Button
+                variant="primary"
+                onClick={handleSync}
+                loading={syncing}
+                disabled={loading || !health}
+                icon={<RefreshCw size={15} className={syncing ? 'animate-spin' : ''} />}
+              >
+                {syncing ? 'Syncing...' : 'Sync with Meta'}
+              </Button>
+            </div>
+          ) : undefined
         }
       />
 
-      {loading ? (
+      {/* Super Admin Tenant Workspace Selector */}
+      {isSuperAdmin && (
+        <div
+          style={{
+            padding: '14px 16px',
+            marginBottom: '16px',
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border)',
+            borderRadius: '10px',
+            boxShadow: 'var(--card-shadow)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '16px',
+            flexWrap: 'wrap',
+            position: 'relative',
+            zIndex: 40,
+            overflow: 'visible'
+          }}
+        >
+          <div style={{ flex: '1 1 300px', maxWidth: '420px' }}>
+            <Dropdown
+              label="Select Tenant Workspace"
+              options={tenants.map((t) => ({
+                value: t._id,
+                label: `${t.name} (${t.keyword})`,
+                subLabel: `${t.ownerEmail ?? 'N/A'} • ${t.status.toUpperCase()}`
+              }))}
+              value={selectedTenantId}
+              onChange={handleSelectTenant}
+              placeholder="Choose a tenant workspace..."
+              searchable
+              clearable
+            />
+          </div>
+
+          {activeTenant ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <Badge variant="primary">Keyword: {activeTenant.keyword}</Badge>
+              <Badge variant={activeTenant.status === 'active' ? 'success' : 'neutral'}>
+                {activeTenant.status === 'active' ? 'Active' : 'Inactive'}
+              </Badge>
+            </div>
+          ) : (
+            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+              Meta Cloud API credentials are scoped per tenant workspace. Select one above.
+            </span>
+          )}
+        </div>
+      )}
+
+      {isSuperAdmin && !selectedTenantId ? (
+        <div
+          className="card"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border)',
+            borderRadius: '12px',
+            padding: '48px 20px',
+            boxShadow: 'var(--card-shadow)'
+          }}
+        >
+          <EmptyState
+            title="Select a Tenant Workspace"
+            description="Choose a tenant from the workspace selector above to inspect or sync its Meta WhatsApp Business Account health."
+            icon={<Building2 size={32} style={{ color: 'var(--primary)' }} />}
+          />
+        </div>
+      ) : loading ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
           <Skeleton count={1} height={60} />
           <Skeleton count={3} height={200} />
@@ -368,7 +497,9 @@ export const MetaHealthPage: React.FC = () => {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
                   <span style={{ color: 'var(--text-muted)' }}>Last Meta API Sync:</span>
-                  <Badge variant="success">HTTP 200 OK ({health.graphApiVersion})</Badge>
+                  <Badge variant={health.lastSyncStatus === 'success' ? 'success' : 'danger'}>
+                    {health.lastSyncStatus === 'success' ? 'Synced' : 'Sync Failed'} ({health.graphApiVersion ?? 'N/A'})
+                  </Badge>
                 </div>
               </div>
             </div>
@@ -509,16 +640,54 @@ export const MetaHealthPage: React.FC = () => {
                 }}
               >
                 <span>
-                  Last Synced: <strong style={{ color: 'var(--text-primary)' }}>{new Date(health.lastSyncedAt).toLocaleString()}</strong>
+                  Last Synced:{' '}
+                  <strong style={{ color: 'var(--text-primary)' }}>
+                    {health.lastSyncedAt ? new Date(health.lastSyncedAt).toLocaleString() : 'N/A'}
+                  </strong>
                 </span>
-                <span style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--success)', fontWeight: 600 }}>
-                  <CheckCircle2 size={13} /> Meta Access Token: Active
+                <span
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '4px',
+                    color: health.lastSyncStatus === 'success' ? 'var(--success)' : 'var(--danger)',
+                    fontWeight: 600
+                  }}
+                >
+                  {health.lastSyncStatus === 'success' ? (
+                    <>
+                      <CheckCircle2 size={13} /> Meta Sync: Healthy
+                    </>
+                  ) : (
+                    <>
+                      <XCircle size={13} /> Meta Sync: Attention Needed
+                    </>
+                  )}
                 </span>
               </div>
             </div>
           </div>
         </>
-      ) : null}
+      ) : (
+        <div
+          className="card"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border)',
+            borderRadius: '12px',
+            padding: '48px 20px',
+            boxShadow: 'var(--card-shadow)'
+          }}
+        >
+          <EmptyState
+            title="Meta Cloud API Not Configured"
+            description="Add your WhatsApp Business Account (WABA) ID and Phone Number ID to start tracking live Meta health, tier limits, and quality rating."
+            actionText="Configure Meta IDs"
+            onAction={handleOpenConfigModal}
+            icon={<ShieldCheck size={32} style={{ color: 'var(--primary)' }} />}
+          />
+        </div>
+      )}
 
       {/* Edit Meta Configuration Modal */}
       <Modal

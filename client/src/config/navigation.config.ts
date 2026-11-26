@@ -110,7 +110,7 @@ export const APP_SCREENS: AppScreenConfig[] = [
     label: 'Templates',
     mobileLabel: 'Templates & Live Testing',
     icon: MessageSquareCode,
-    enabled: false,
+    enabled: true,
     allowedRoles: ALL_FIVE_ROLES,
     restrictableForMarketing: true,
     description: 'View approved Meta templates',
@@ -173,7 +173,7 @@ export const APP_SCREENS: AppScreenConfig[] = [
     label: 'Account Health',
     mobileLabel: 'Meta Account Health',
     icon: Activity,
-    enabled: false,
+    enabled: true,
     allowedRoles: [ROLES.SUPER_ADMIN, ROLES.TENANT_OWNER, ROLES.TENANT_ADMIN, ROLES.TENANT_TECH],
     desktopNav: true,
     mobileNav: true

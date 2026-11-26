@@ -2,18 +2,21 @@ import { api } from './api';
 import type { ApiResponse } from '../types/api.types';
 import type { MetaHealth, UpdateMetaConfigPayload } from '../types/meta-health.types';
 
+export interface MetaSyncResponse {
+  health: MetaHealth;
+  message: string;
+  success: boolean;
+}
+
 export const metaHealthService = {
-  async getHealth(): Promise<MetaHealth> {
-    const res = await api.get<ApiResponse<MetaHealth>>('/v1/meta-health');
+  async getHealth(): Promise<MetaHealth | null> {
+    const res = await api.get<ApiResponse<MetaHealth | null>>('/v1/meta-health');
     return res.data.data;
   },
 
-  async syncWithMeta(): Promise<{ health: MetaHealth; message: string }> {
-    const res = await api.post<ApiResponse<MetaHealth>>('/v1/meta-health/sync');
-    return {
-      health: res.data.data,
-      message: (res.data.meta as any)?.message || 'Meta account health synchronized successfully.'
-    };
+  async syncWithMeta(): Promise<MetaSyncResponse> {
+    const res = await api.post<ApiResponse<MetaSyncResponse>>('/v1/meta-health/sync');
+    return res.data.data;
   },
 
   async updateConfig(payload: UpdateMetaConfigPayload): Promise<MetaHealth> {

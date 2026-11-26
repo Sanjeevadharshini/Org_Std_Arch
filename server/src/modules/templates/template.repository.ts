@@ -11,7 +11,7 @@ export class TemplateRepository extends BaseTenantRepository<TemplateDocument> {
     const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
 
-    return this.model.findOne({
+    return this.activeModel.findOne({
       name,
       ...(isSuper ? {} : { tenantId }),
       isDeleted: { $ne: true }
@@ -29,7 +29,7 @@ export class TemplateRepository extends BaseTenantRepository<TemplateDocument> {
     applicationId: string;
     applicationIds: string[];
   }): Promise<TemplateDocument> {
-    return this.model.findOneAndUpdate(
+    return this.activeModel.findOneAndUpdate(
       { tenantId: data.tenantId, name: data.name },
       {
         $set: {
@@ -40,5 +40,53 @@ export class TemplateRepository extends BaseTenantRepository<TemplateDocument> {
       },
       { upsert: true, new: true }
     ).exec() as Promise<TemplateDocument>;
+  }
+
+  public async deleteRemovedTemplates(tenantId: string, activeMetaNames: string[]): Promise<void> {
+    await this.activeModel.deleteMany({
+      tenantId,
+      name: { $nin: activeMetaNames }
+    });
+  }
+
+  public async reTagByKeywords(appId: string, regexes: RegExp[]): Promise<void> {
+    await this.activeModel.updateMany(
+      {
+        name: { $in: regexes },
+        isDeleted: { $ne: true }
+      },
+      {
+        $addToSet: { applicationIds: appId }
+      }
+    );
+  }
+
+  public async getStats(allowedAppIds?: string[]): Promise<{
+    total: number;
+    approved: number;
+    utility: number;
+    marketing: number;
+    authentication: number;
+  }> {
+    const baseFilter: Record<string, unknown> = {
+      isDeleted: { $ne: true }
+    };
+
+    if (allowedAppIds !== undefined) {
+      baseFilter.$or = [
+        { applicationIds: { $in: [...allowedAppIds, 'COMMON'] } },
+        { applicationId: { $in: [...allowedAppIds, 'ALL', 'COMMON'] } }
+      ];
+    }
+
+    const [total, approved, utility, marketing, authentication] = await Promise.all([
+      this.activeModel.countDocuments(baseFilter),
+      this.activeModel.countDocuments({ ...baseFilter, status: 'APPROVED' }),
+      this.activeModel.countDocuments({ ...baseFilter, category: 'UTILITY' }),
+      this.activeModel.countDocuments({ ...baseFilter, category: 'MARKETING' }),
+      this.activeModel.countDocuments({ ...baseFilter, category: 'AUTHENTICATION' })
+    ]);
+
+    return { total, approved, utility, marketing, authentication };
   }
 }

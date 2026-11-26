@@ -15,33 +15,59 @@ import {
   Eye,
   CheckCheck,
   Layers,
-  FilterX
+  FilterX,
+  Building2
 } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { templateService } from '../../../services/template.service';
 import { applicationService } from '../../../services/application.service';
 import { authService } from '../../../services/auth.service';
+import { tenantService } from '../../../services/tenant.service';
 import { getErrorMessage } from '../../../services/api';
 import type {
   Template,
+  TemplateStats,
   SendTemplateResult
 } from '../../../types/template.types';
 import type { Application } from '../../../types/application.types';
+import type { Tenant } from '../../../types/tenant.types';
 import { useDisclosure } from '../../../hooks';
-import { Button, Input, Dropdown, Badge, Skeleton, Modal, Pagination } from '../../../components/ui';
+import { Button, Input, Dropdown, Badge, Skeleton, Modal, Pagination, Tabs, type TabItem } from '../../../components/ui';
 import { StatCard } from '../../../components/data-display';
 import { PageHeader, EmptyState } from '../../../components/common';
 
 export const TemplateHubPage: React.FC = () => {
   const currentUser = authService.getCurrentUser();
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
+  const canSyncTemplates =
+    currentUser?.role === 'SUPER_ADMIN' ||
+    currentUser?.role === 'TENANT_OWNER' ||
+    currentUser?.role === 'TENANT_ADMIN' ||
+    currentUser?.role === 'TENANT_TECH';
+
+  const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [selectedTenantId, setSelectedTenantId] = useState<string | null>(() =>
+    isSuperAdmin ? localStorage.getItem('triune_active_tenant_id') : null
+  );
+  const activeTenant = useMemo(
+    () => (selectedTenantId ? tenants.find((t) => t._id === selectedTenantId) || null : null),
+    [tenants, selectedTenantId]
+  );
 
   // Navigation tabs: 'catalog' | 'playground'
   const [activeTab, setActiveTab] = useState<'catalog' | 'playground'>('catalog');
 
-  // Templates list state
+  // Templates list & live DB stats state
   const [templates, setTemplates] = useState<Template[]>([]);
+  const [templateStats, setTemplateStats] = useState<TemplateStats>({
+    total: 0,
+    approved: 0,
+    utility: 0,
+    marketing: 0,
+    authentication: 0
+  });
+  const [statsLoaded, setStatsLoaded] = useState(false);
   const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -83,8 +109,48 @@ export const TemplateHubPage: React.FC = () => {
   const [sending, setSending] = useState(false);
   const [dispatchResult, setDispatchResult] = useState<SendTemplateResult | null>(null);
 
+  const fetchTenants = useCallback(async () => {
+    if (!isSuperAdmin) return;
+    try {
+      const res = await tenantService.getTenants({ limit: 100 });
+      setTenants(res.items);
+      const storedId = localStorage.getItem('triune_active_tenant_id');
+      if (storedId && !res.items.some((t) => t._id === storedId)) {
+        localStorage.removeItem('triune_active_tenant_id');
+        setSelectedTenantId(null);
+      }
+    } catch {
+      // Non-blocking
+    }
+  }, [isSuperAdmin]);
+
+  useEffect(() => {
+    fetchTenants();
+  }, [fetchTenants]);
+
+  const handleSelectTenant = (tenantId: string | null) => {
+    if (tenantId) {
+      localStorage.setItem('triune_active_tenant_id', tenantId);
+    } else {
+      localStorage.removeItem('triune_active_tenant_id');
+    }
+    setSelectedTenantId(tenantId);
+    setSelectedAppId('');
+    setSelectedTemplateName('');
+    setPage(1);
+    setSearch('');
+    setSubmittedSearch('');
+    setCategoryFilter(null);
+    setStatusFilter(null);
+    setAppFilter(null);
+  };
+
   // Fetch Applications (for selector & tagging)
   const fetchApplications = useCallback(async () => {
+    if (isSuperAdmin && !selectedTenantId) {
+      setApplications([]);
+      return;
+    }
     try {
       const data = await applicationService.getApplications({ limit: 100 });
       setApplications(data.items);
@@ -94,42 +160,65 @@ export const TemplateHubPage: React.FC = () => {
     } catch {
       // Non-blocking
     }
-  }, [selectedAppId]);
+  }, [isSuperAdmin, selectedTenantId, selectedAppId]);
 
   useEffect(() => {
     fetchApplications();
   }, [fetchApplications]);
 
-  // Fetch Templates
+  // Fetch Templates & live DB stats
   const fetchTemplates = useCallback(async () => {
+    if (isSuperAdmin && !selectedTenantId) {
+      setTemplates([]);
+      setTotalPages(1);
+      setTotalCount(0);
+      setStatsLoaded(false);
+      setError(null);
+      setLoading(false);
+      return;
+    }
+
     try {
       setLoading(true);
       setError(null);
-      const res = await templateService.getTemplates({
-        page,
-        limit,
-        category: categoryFilter || undefined,
-        status: statusFilter || undefined,
-        applicationId: appFilter || undefined,
-        search: submittedSearch || undefined
-      });
+      const [res, stats] = await Promise.all([
+        templateService.getTemplates({
+          page,
+          limit,
+          category: categoryFilter || undefined,
+          status: statusFilter || undefined,
+          applicationId: appFilter || undefined,
+          search: submittedSearch || undefined
+        }),
+        templateService.getTemplateStats().catch(() => null)
+      ]);
 
-      setTemplates(res.templates);
+      setTemplates(res.items);
       setTotalPages(res.totalPages);
       setTotalCount(res.total);
+      if (stats) {
+        setTemplateStats(stats);
+        setStatsLoaded(true);
+      } else {
+        setStatsLoaded(false);
+      }
 
       // Pre-select first template for playground if none selected
-      if (res.templates.length > 0 && !selectedTemplateName) {
-        setSelectedTemplateName(res.templates[0].name);
+      if (res.items.length > 0 && !selectedTemplateName) {
+        setSelectedTemplateName(res.items[0].name);
       }
     } catch (err: unknown) {
+      if ((err as any)?.response?.status === 403) {
+        window.dispatchEvent(new CustomEvent('auth:session-changed'));
+        return;
+      }
       const msg = getErrorMessage(err);
       setError(msg);
       toast.error('Failed to load templates', { description: msg });
     } finally {
       setLoading(false);
     }
-  }, [page, limit, categoryFilter, statusFilter, appFilter, submittedSearch, selectedTemplateName]);
+  }, [isSuperAdmin, selectedTenantId, page, limit, categoryFilter, statusFilter, appFilter, submittedSearch, selectedTemplateName]);
 
   useEffect(() => {
     fetchTemplates();
@@ -321,11 +410,29 @@ export const TemplateHubPage: React.FC = () => {
     return found ? found.name : appId;
   };
 
-  // StatCard counts
-  const approvedCount = templates.filter((t) => t.status === 'APPROVED').length;
-  const utilityCount = templates.filter((t) => t.category === 'UTILITY').length;
-  const marketingCount = templates.filter((t) => t.category === 'MARKETING').length;
-  const authCount = templates.filter((t) => t.category === 'AUTHENTICATION').length;
+  // Live DB StatCard counts (show 'N/A' if stats failed to load)
+  const totalTemplatesStat = statsLoaded ? templateStats.total : 'N/A';
+  const approvedCount = statsLoaded ? templateStats.approved : 'N/A';
+  const utilityCount = statsLoaded ? templateStats.utility : 'N/A';
+  const marketingCount = statsLoaded ? templateStats.marketing : 'N/A';
+  const authCount = statsLoaded ? templateStats.authentication : 'N/A';
+
+  const templateTabItems: TabItem<'catalog' | 'playground'>[] = useMemo(
+    () => [
+      {
+        key: 'catalog',
+        label: 'Templates Catalog & Preview',
+        icon: FileCode2,
+        badgeCount: statsLoaded ? templateStats.total : totalCount
+      },
+      {
+        key: 'playground',
+        label: 'Send Test Message & Live Preview',
+        icon: Smartphone
+      }
+    ],
+    [statsLoaded, templateStats.total, totalCount]
+  );
 
   // Filter Dropdown Options (No redundant "All" items; clearing resets filter)
   const categoryOptions = useMemo(
@@ -415,7 +522,7 @@ export const TemplateHubPage: React.FC = () => {
   const generateCurlCode = (template: Template | null) => {
     if (!template) return '';
     const appKey = activeApp?.apiKey || 'app_live_your_secret_key';
-    const appId = activeApp?.appId || template.applicationId || 'app_matrimony_service';
+    const appId = activeApp?.appId || template.applicationId || 'your_application_id';
 
     const sampleVarsJson = JSON.stringify(dynamicVariables, null, 2).replace(/\n/g, '\n    ');
 
@@ -434,7 +541,7 @@ export const TemplateHubPage: React.FC = () => {
   const generateNodeCode = (template: Template | null) => {
     if (!template) return '';
     const appKey = activeApp?.apiKey || 'app_live_your_secret_key';
-    const appId = activeApp?.appId || template.applicationId || 'app_matrimony_service';
+    const appId = activeApp?.appId || template.applicationId || 'your_application_id';
 
     return `import axios from 'axios';
 
@@ -479,17 +586,91 @@ dispatchWhatsAppTemplate();`;
       {/* Page Header */}
       <PageHeader
         title="WhatsApp Templates, Playground & Developer Hub"
-        description="Synchronize official Meta-approved templates, test live message dispatches to real phone numbers, and generate integration API payloads."
+        description={
+          isSuperAdmin && activeTenant
+            ? `Synchronize official Meta templates and test live dispatches for "${activeTenant.name}" (${activeTenant.keyword}).`
+            : 'Synchronize official Meta-approved templates, test live message dispatches to real phone numbers, and generate integration API payloads.'
+        }
         actions={
-          isSuperAdmin && (
+          canSyncTemplates && (!isSuperAdmin || Boolean(selectedTenantId)) ? (
             <Button variant="primary" onClick={handleSyncMeta} loading={syncing}>
               <RefreshCw size={15} className={syncing ? 'animate-spin' : ''} />
               <span>Sync with Meta</span>
             </Button>
-          )
+          ) : undefined
         }
       />
 
+      {/* Super Admin Tenant Workspace Selector */}
+      {isSuperAdmin && (
+        <div
+          style={{
+            padding: '14px 16px',
+            marginBottom: '16px',
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border)',
+            borderRadius: '10px',
+            boxShadow: 'var(--card-shadow)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '16px',
+            flexWrap: 'wrap',
+            position: 'relative',
+            zIndex: 40,
+            overflow: 'visible'
+          }}
+        >
+          <div style={{ flex: '1 1 300px', maxWidth: '420px' }}>
+            <Dropdown
+              label="Select Tenant Workspace"
+              options={tenants.map((t) => ({
+                value: t._id,
+                label: `${t.name} (${t.keyword})`,
+                subLabel: `${t.ownerEmail ?? 'N/A'} • ${t.status.toUpperCase()}`
+              }))}
+              value={selectedTenantId}
+              onChange={handleSelectTenant}
+              placeholder="Choose a tenant workspace..."
+              searchable
+              clearable
+            />
+          </div>
+
+          {activeTenant ? (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <Badge variant="primary">Keyword: {activeTenant.keyword}</Badge>
+              <Badge variant={activeTenant.status === 'active' ? 'success' : 'neutral'}>
+                {activeTenant.status === 'active' ? 'Active' : 'Inactive'}
+              </Badge>
+            </div>
+          ) : (
+            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+              Templates are synced per tenant WABA. Select a workspace above.
+            </span>
+          )}
+        </div>
+      )}
+
+      {isSuperAdmin && !selectedTenantId ? (
+        <div
+          className="card"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border)',
+            borderRadius: '12px',
+            padding: '48px 20px',
+            boxShadow: 'var(--card-shadow)'
+          }}
+        >
+          <EmptyState
+            title="Select a Tenant Workspace"
+            description="Choose a tenant from the workspace selector above to view, sync, or test its WhatsApp templates."
+            icon={<Building2 size={32} style={{ color: 'var(--primary)' }} />}
+          />
+        </div>
+      ) : (
+        <>
       {/* Stat Cards */}
       <div
         style={{
@@ -502,7 +683,7 @@ dispatchWhatsAppTemplate();`;
         <StatCard
           compact
           title="Total Templates"
-          value={totalCount}
+          value={totalTemplatesStat}
           icon={<FileCode2 size={18} style={{ color: 'var(--primary)' }} />}
         />
         <StatCard
@@ -521,7 +702,7 @@ dispatchWhatsAppTemplate();`;
           compact
           title="Marketing Templates"
           value={marketingCount}
-          icon={<Zap size={18} style={{ color: 'var(--purple, #7c3aed)' }} />}
+          icon={<Zap size={18} style={{ color: 'var(--primary)' }} />}
         />
         <StatCard
           compact
@@ -531,74 +712,8 @@ dispatchWhatsAppTemplate();`;
         />
       </div>
 
-      {/* Dual Tab Mode Switcher */}
-      <div
-        style={{
-          display: 'flex',
-          gap: '8px',
-          padding: '6px',
-          backgroundColor: 'var(--table-header-bg)',
-          borderRadius: '10px',
-          border: '1px solid var(--border)',
-          width: 'fit-content',
-          marginBottom: '20px'
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => setActiveTab('catalog')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '8px 18px',
-            borderRadius: '7px',
-            border: 'none',
-            fontSize: '13px',
-            fontWeight: 600,
-            cursor: 'pointer',
-            backgroundColor: activeTab === 'catalog' ? 'var(--bg-surface)' : 'transparent',
-            color: activeTab === 'catalog' ? 'var(--primary)' : 'var(--text-muted)',
-            boxShadow: activeTab === 'catalog' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-            transition: 'all 0.15s ease'
-          }}
-        >
-          <FileCode2 size={15} />
-          <span>Templates Catalog & Preview</span>
-          <Badge variant="neutral" style={{ fontSize: '11px', padding: '1px 6px' }}>{totalCount}</Badge>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('playground')}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '8px 18px',
-            borderRadius: '7px',
-            border: 'none',
-            fontSize: '13px',
-            fontWeight: 600,
-            cursor: 'pointer',
-            backgroundColor: activeTab === 'playground' ? 'var(--bg-surface)' : 'transparent',
-            color: activeTab === 'playground' ? 'var(--primary)' : 'var(--text-muted)',
-            boxShadow: activeTab === 'playground' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-            transition: 'all 0.15s ease'
-          }}
-        >
-          <Smartphone size={15} />
-          <span>Send Test Message & Live Preview</span>
-          <span
-            style={{
-              width: '7px',
-              height: '7px',
-              borderRadius: '50%',
-              backgroundColor: 'var(--success)'
-            }}
-          />
-        </button>
-      </div>
+      {/* Global Sub-Tab Switcher */}
+      <Tabs items={templateTabItems} activeKey={activeTab} onChange={setActiveTab} />
 
       {/* ========================================================================= */}
       {/* TAB 1: TEMPLATES CATALOG */}
@@ -1603,6 +1718,8 @@ dispatchWhatsAppTemplate();`;
           </div>
         )}
       </Modal>
+        </>
+      )}
     </div>
   );
 };
