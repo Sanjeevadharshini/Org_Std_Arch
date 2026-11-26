@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   MessageSquareText,
   Send,
   CheckCircle2,
   CheckCheck,
+  Check,
   AlertCircle,
   Search,
   X,
@@ -11,7 +12,11 @@ import {
   RotateCw,
   Eye,
   Building2,
-  Clock
+  Clock,
+  ArrowLeft,
+  Phone,
+  RefreshCw,
+  Calendar
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -20,13 +25,87 @@ import { applicationService } from '../../../services/application.service';
 import { authService } from '../../../services/auth.service';
 import { tenantService } from '../../../services/tenant.service';
 import { getErrorMessage } from '../../../services/api';
-import type { MessageLogItem, MessageLogStats } from '../../../types/message.types';
+import type { CustomerConversation, MessageLogItem, MessageLogStats } from '../../../types/message.types';
 import type { Application } from '../../../types/application.types';
 import type { Tenant } from '../../../types/tenant.types';
 import { useDisclosure } from '../../../hooks';
 import { Button, Input, Dropdown, Badge, Skeleton, Modal, Pagination } from '../../../components/ui';
 import { StatCard } from '../../../components/data-display';
 import { PageHeader, EmptyState } from '../../../components/common';
+
+type DateRangePreset = 'TODAY' | 'THIS_WEEK' | 'THIS_MONTH' | 'CUSTOM';
+
+const IST_OFFSET_MS = 330 * 60 * 1000; // UTC+05:30
+
+const getIstTodayDateString = (): string => {
+  const istNow = new Date(Date.now() + IST_OFFSET_MS);
+  const y = istNow.getUTCFullYear();
+  const m = String(istNow.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(istNow.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+const computeIstDateRange = (
+  preset: DateRangePreset,
+  customFrom: string,
+  customTo: string
+): { startDate: string; endDate: string; label: string } => {
+  const nowMs = Date.now();
+  const istNow = new Date(nowMs + IST_OFFSET_MS);
+  const y = istNow.getUTCFullYear();
+  const m = istNow.getUTCMonth();
+  const d = istNow.getUTCDate();
+  const dayOfWeek = istNow.getUTCDay();
+
+  const fmtIst = (ms: number) =>
+    new Date(ms).toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    });
+
+  if (preset === 'TODAY') {
+    const startMs = Date.UTC(y, m, d, 0, 0, 0, 0) - IST_OFFSET_MS;
+    return {
+      startDate: new Date(startMs).toISOString(),
+      endDate: new Date(nowMs).toISOString(),
+      label: `${fmtIst(startMs)} – ${fmtIst(nowMs)} (IST)`
+    };
+  }
+
+  if (preset === 'THIS_WEEK') {
+    const startMs = Date.UTC(y, m, d - dayOfWeek, 0, 0, 0, 0) - IST_OFFSET_MS;
+    return {
+      startDate: new Date(startMs).toISOString(),
+      endDate: new Date(nowMs).toISOString(),
+      label: `${fmtIst(startMs)} – ${fmtIst(nowMs)} (IST)`
+    };
+  }
+
+  if (preset === 'THIS_MONTH') {
+    const startMs = Date.UTC(y, m, 1, 0, 0, 0, 0) - IST_OFFSET_MS;
+    return {
+      startDate: new Date(startMs).toISOString(),
+      endDate: new Date(nowMs).toISOString(),
+      label: `${fmtIst(startMs)} – ${fmtIst(nowMs)} (IST)`
+    };
+  }
+
+  const fromStr = customFrom || getIstTodayDateString();
+  const toStr = customTo || fromStr;
+  const [fy, fm, fd] = fromStr.split('-').map(Number);
+  const [ty, tm, td] = toStr.split('-').map(Number);
+  const startMs = Date.UTC(fy, fm - 1, fd, 0, 0, 0, 0) - IST_OFFSET_MS;
+  const endMs = Date.UTC(ty, tm - 1, td, 23, 59, 59, 999) - IST_OFFSET_MS;
+  return {
+    startDate: new Date(startMs).toISOString(),
+    endDate: new Date(endMs).toISOString(),
+    label: `${fromStr} to ${toStr} (IST)`
+  };
+};
 
 export const MessagesPage: React.FC = () => {
   const currentUser = authService.getCurrentUser();
@@ -67,9 +146,26 @@ export const MessagesPage: React.FC = () => {
   const [sourceFilter, setSourceFilter] = useState<string | null>(null);
   const [appFilter, setAppFilter] = useState<string | null>(null);
 
+  // IST Date Range Filter State (Default: TODAY)
+  const [datePreset, setDatePreset] = useState<DateRangePreset>('TODAY');
+  const [customFromDate, setCustomFromDate] = useState<string>(() => getIstTodayDateString());
+  const [customToDate, setCustomToDate] = useState<string>(() => getIstTodayDateString());
+  const activeDateRange = useMemo(
+    () => computeIstDateRange(datePreset, customFromDate, customToDate),
+    [datePreset, customFromDate, customToDate]
+  );
+
   // Detail Modal
   const { isOpen: isDetailOpen, onOpen: onOpenDetail, onClose: onCloseDetail } = useDisclosure();
   const [selectedLog, setSelectedLog] = useState<MessageLogItem | null>(null);
+
+  // WhatsApp-style Conversation View State (Cursor Paginated, 10 at a time)
+  const [activeChatPhone, setActiveChatPhone] = useState<string | null>(null);
+  const [conversation, setConversation] = useState<CustomerConversation | null>(null);
+  const [loadingChat, setLoadingChat] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [refreshingChat, setRefreshingChat] = useState(false);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
   const fetchTenants = useCallback(async () => {
     if (!isSuperAdmin) return;
@@ -97,12 +193,136 @@ export const MessagesPage: React.FC = () => {
       localStorage.removeItem('triune_active_tenant_id');
     }
     setSelectedTenantId(tenantId);
+    setActiveChatPhone(null);
+    setConversation(null);
     setPage(1);
     setSearch('');
     setSubmittedSearch('');
     setStatusFilter(null);
     setSourceFilter(null);
     setAppFilter(null);
+    setDatePreset('TODAY');
+  };
+
+  const openConversation = useCallback(async (phone: string) => {
+    try {
+      setActiveChatPhone(phone);
+      setLoadingChat(true);
+      const data = await messageService.getConversation(phone, { limit: 10 });
+      setConversation(data);
+      requestAnimationFrame(() => {
+        if (chatScrollRef.current) {
+          chatScrollRef.current.scrollTop = chatScrollRef.current.scrollHeight;
+        }
+      });
+    } catch (err: unknown) {
+      toast.error('Failed to load conversation', { description: getErrorMessage(err) });
+      setActiveChatPhone(null);
+      setConversation(null);
+    } finally {
+      setLoadingChat(false);
+    }
+  }, []);
+
+  const loadOlderMessages = useCallback(async () => {
+    if (!activeChatPhone || !conversation?.hasMoreOlder || !conversation.oldestCursor || loadingOlder) {
+      return;
+    }
+    const container = chatScrollRef.current;
+    const prevScrollHeight = container ? container.scrollHeight : 0;
+    const prevScrollTop = container ? container.scrollTop : 0;
+
+    try {
+      setLoadingOlder(true);
+      const older = await messageService.getConversation(activeChatPhone, {
+        limit: 10,
+        before: conversation.oldestCursor
+      });
+
+      setConversation((prev) => {
+        if (!prev) return older;
+        const existingIds = new Set(prev.messages.map((m) => m._id));
+        const uniqueOlder = older.messages.filter((m) => !existingIds.has(m._id));
+        return {
+          ...prev,
+          totalMessages: older.totalMessages,
+          hasMoreOlder: older.hasMoreOlder,
+          oldestCursor: older.oldestCursor ?? prev.oldestCursor,
+          messages: [...uniqueOlder, ...prev.messages]
+        };
+      });
+
+      requestAnimationFrame(() => {
+        if (container) {
+          const newScrollHeight = container.scrollHeight;
+          container.scrollTop = prevScrollTop + (newScrollHeight - prevScrollHeight);
+        }
+      });
+    } catch (err: unknown) {
+      toast.error('Failed to load older messages', { description: getErrorMessage(err) });
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [activeChatPhone, conversation, loadingOlder]);
+
+  const refreshConversation = useCallback(async () => {
+    if (!activeChatPhone || refreshingChat) return;
+    try {
+      setRefreshingChat(true);
+      const latest = await messageService.getConversation(activeChatPhone, { limit: 10 });
+
+      setConversation((prev) => {
+        if (!prev) return latest;
+        const latestMap = new Map(latest.messages.map((m) => [m._id, m]));
+        // 1. Update status/fields on already-loaded messages without losing older scrolled history
+        const updatedExisting = prev.messages.map((m) => latestMap.get(m._id) ?? m);
+        const existingIds = new Set(updatedExisting.map((m) => m._id));
+        // 2. Append any brand-new messages at the bottom
+        const newlyArrived = latest.messages.filter((m) => !existingIds.has(m._id));
+
+        return {
+          ...prev,
+          contactName: latest.contactName ?? prev.contactName,
+          totalMessages: latest.totalMessages,
+          lastActivityAt: latest.lastActivityAt ?? prev.lastActivityAt,
+          latestCursor: latest.latestCursor ?? prev.latestCursor,
+          messages: [...updatedExisting, ...newlyArrived]
+        };
+      });
+    } catch (err: unknown) {
+      toast.error('Failed to refresh chat', { description: getErrorMessage(err) });
+    } finally {
+      setRefreshingChat(false);
+    }
+  }, [activeChatPhone, refreshingChat]);
+
+  const renderTemplateText = (text: string, variables?: Record<string, string>, fallbackHeaderVal?: string) => {
+    let rendered = text;
+    if (variables && Object.keys(variables).length > 0) {
+      Object.entries(variables).forEach(([key, val]) => {
+        rendered = rendered.replace(new RegExp(`\\{\\{${key}\\}\\}`, 'g'), String(val));
+      });
+    }
+    if (fallbackHeaderVal && /\{\{1\}\}/.test(rendered)) {
+      rendered = rendered.replace(/\{\{1\}\}/g, fallbackHeaderVal);
+    }
+    return rendered;
+  };
+
+  const renderChatTick = (status: MessageLogItem['status']) => {
+    if (status === 'READ') {
+      return <CheckCheck size={14} style={{ color: 'var(--primary)' }} />;
+    }
+    if (status === 'DELIVERED') {
+      return <CheckCheck size={14} style={{ color: 'var(--text-muted)' }} />;
+    }
+    if (status === 'SENT') {
+      return <Check size={14} style={{ color: 'var(--text-muted)' }} />;
+    }
+    if (status === 'FAILED') {
+      return <AlertCircle size={14} style={{ color: 'var(--danger)' }} />;
+    }
+    return <Clock size={13} style={{ color: 'var(--text-muted)' }} />;
   };
 
   const fetchApplications = useCallback(async () => {
@@ -144,12 +364,16 @@ export const MessagesPage: React.FC = () => {
           status: statusFilter || undefined,
           source: sourceFilter || undefined,
           applicationId: appFilter || undefined,
+          startDate: activeDateRange.startDate,
+          endDate: activeDateRange.endDate,
           search: submittedSearch || undefined
         }),
         messageService
           .getStats({
             applicationId: appFilter || undefined,
-            source: sourceFilter || undefined
+            source: sourceFilter || undefined,
+            startDate: activeDateRange.startDate,
+            endDate: activeDateRange.endDate
           })
           .catch(() => null)
       ]);
@@ -174,7 +398,7 @@ export const MessagesPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [isSuperAdmin, selectedTenantId, page, limit, statusFilter, sourceFilter, appFilter, submittedSearch]);
+  }, [isSuperAdmin, selectedTenantId, page, limit, statusFilter, sourceFilter, appFilter, activeDateRange, submittedSearch]);
 
   useEffect(() => {
     fetchMessages();
@@ -197,6 +421,7 @@ export const MessagesPage: React.FC = () => {
     setStatusFilter(null);
     setSourceFilter(null);
     setAppFilter(null);
+    setDatePreset('TODAY');
     setPage(1);
   };
 
@@ -247,7 +472,8 @@ export const MessagesPage: React.FC = () => {
     () => [
       { label: 'Broadcast', value: 'BROADCAST' },
       { label: 'Playground', value: 'PLAYGROUND' },
-      { label: 'Developer API', value: 'API' }
+      { label: 'Developer API', value: 'API' },
+      { label: 'Inbound Reply', value: 'INBOUND' }
     ],
     []
   );
@@ -265,8 +491,8 @@ export const MessagesPage: React.FC = () => {
         title="Customer Messages & E2E Delivery Logs"
         description={
           isSuperAdmin && activeTenant
-            ? `Inspecting real-time message dispatches and 24-hour delivery logs for "${activeTenant.name}" (${activeTenant.keyword}).`
-            : 'Track every WhatsApp message dispatched across Broadcasts, Template Playground, and Developer APIs.'
+            ? `Inspecting real-time message dispatches and WhatsApp conversation history for "${activeTenant.name}" (${activeTenant.keyword}).`
+            : 'Track every WhatsApp message dispatched across Broadcasts, Template Playground, and Developer APIs. Click any mobile number to open WhatsApp chat history.'
         }
         badge={
           <Badge variant="primary" size="sm">
@@ -339,9 +565,240 @@ export const MessagesPage: React.FC = () => {
         >
           <EmptyState
             title="Select a Tenant Workspace"
-            description="Choose a tenant from the workspace selector above to view its WhatsApp message logs and delivery status."
+            description="Choose a tenant from the workspace selector above to view its WhatsApp message logs and customer conversations."
             icon={<Building2 size={32} style={{ color: 'var(--primary)' }} />}
           />
+        </div>
+      ) : activeChatPhone ? (
+        <div
+          className="card"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            border: '1px solid var(--border)',
+            borderRadius: '12px',
+            boxShadow: 'var(--card-shadow)',
+            overflow: 'hidden'
+          }}
+        >
+          {/* WhatsApp-style Chat Header */}
+          <div
+            style={{
+              padding: '14px 18px',
+              backgroundColor: 'var(--table-header-bg)',
+              borderBottom: '1px solid var(--border)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setActiveChatPhone(null);
+                  setConversation(null);
+                }}
+                icon={<ArrowLeft size={14} />}
+              >
+                Back to Logs
+              </Button>
+              <div
+                style={{
+                  width: '38px',
+                  height: '38px',
+                  borderRadius: '50%',
+                  backgroundColor: 'var(--primary-light)',
+                  color: 'var(--primary)',
+                  border: '1px solid var(--primary-border)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontWeight: 700,
+                  fontSize: '14px'
+                }}
+              >
+                {(conversation?.contactName?.[0] ?? activeChatPhone[0] ?? 'U').toUpperCase()}
+              </div>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: '14.5px', color: 'var(--text-primary)' }}>
+                  {conversation?.contactName ?? 'N/A'}
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Phone size={11} />
+                  <span style={{ fontFamily: 'monospace' }}>{activeChatPhone}</span>
+                  <span>•</span>
+                  <span>
+                    {conversation
+                      ? `Showing ${conversation.messages.length} of ${conversation.totalMessages} message(s)`
+                      : 'Loading...'}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={refreshConversation}
+              loading={refreshingChat}
+              icon={<RefreshCw size={13} />}
+            >
+              Refresh Chat
+            </Button>
+          </div>
+
+          {/* WhatsApp-style Message Timeline (Scroll up to load older, Refresh merges latest 10) */}
+          <div
+            ref={chatScrollRef}
+            onScroll={(e) => {
+              if (e.currentTarget.scrollTop <= 24 && conversation?.hasMoreOlder && !loadingOlder) {
+                loadOlderMessages();
+              }
+            }}
+            className="custom-scrollbar"
+            style={{
+              padding: '20px',
+              minHeight: '360px',
+              maxHeight: '600px',
+              overflowY: 'auto',
+              backgroundColor: 'var(--bg-body)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '14px'
+            }}
+          >
+            {conversation?.hasMoreOlder && !loadingChat && (
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '4px' }}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={loadOlderMessages}
+                  loading={loadingOlder}
+                >
+                  {loadingOlder ? 'Loading older messages...' : 'Load Older Messages (10)'}
+                </Button>
+              </div>
+            )}
+
+            {loadingChat ? (
+              <Skeleton count={4} height={76} />
+            ) : !conversation || conversation.messages.length === 0 ? (
+              <EmptyState
+                title="No Messages in Conversation"
+                description="No stored messages found in the database for this mobile number."
+                icon={<MessageSquareText size={32} style={{ color: 'var(--primary)' }} />}
+              />
+            ) : (
+              conversation.messages.map((msg) => {
+                const isInbound = msg.direction === 'INBOUND' || msg.source === 'INBOUND';
+                const headerText = msg.templatePreview?.headerText
+                  ? renderTemplateText(msg.templatePreview.headerText, msg.variables, msg.headerContent)
+                  : null;
+                const bodyText = isInbound
+                  ? msg.textBody ?? msg.templateName
+                  : msg.templatePreview?.bodyText
+                  ? renderTemplateText(msg.templatePreview.bodyText, msg.variables)
+                  : null;
+                const timeText = msg.createdAt
+                  ? new Date(msg.createdAt).toLocaleString(undefined, {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })
+                  : 'N/A';
+
+                return (
+                  <div
+                    key={msg._id}
+                    style={{
+                      alignSelf: isInbound ? 'flex-start' : 'flex-end',
+                      maxWidth: 'min(520px, 88%)',
+                      backgroundColor: isInbound ? 'var(--table-header-bg)' : 'var(--bg-surface)',
+                      border: `1px solid ${msg.status === 'FAILED' ? 'var(--danger)' : 'var(--border)'}`,
+                      borderRadius: isInbound ? '12px 12px 12px 2px' : '12px 12px 2px 12px',
+                      padding: '12px 14px',
+                      boxShadow: 'var(--card-shadow)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '6px'
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '11.5px', fontWeight: 700, color: isInbound ? 'var(--success)' : 'var(--primary)' }}>
+                        {isInbound ? 'Customer Reply' : msg.templateName}
+                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <Badge variant="neutral" size="sm">
+                          {getAppName(msg.applicationId)}
+                        </Badge>
+                        <Badge variant={isInbound ? 'success' : 'info'} size="sm">
+                          {msg.source ?? 'N/A'}
+                        </Badge>
+                      </div>
+                    </div>
+
+                    {!isInbound && headerText && (
+                      <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                        {headerText}
+                      </div>
+                    )}
+
+                    {bodyText ? (
+                      <div style={{ fontSize: '13.5px', color: 'var(--text-primary)', whiteSpace: 'pre-wrap', lineHeight: 1.45 }}>
+                        {bodyText}
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: '12.5px', color: 'var(--text-muted)', fontStyle: 'italic' }}>
+                        Template content unavailable (template not synced in local catalog).
+                      </div>
+                    )}
+
+                    {!isInbound && msg.templatePreview?.footerText && (
+                      <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                        {msg.templatePreview.footerText}
+                      </div>
+                    )}
+
+                    {!isInbound && msg.templatePreview?.buttons && msg.templatePreview.buttons.length > 0 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '2px' }}>
+                        {msg.templatePreview.buttons.map((btn, idx) => (
+                          <span
+                            key={idx}
+                            style={{
+                              fontSize: '11.5px',
+                              fontWeight: 600,
+                              padding: '4px 10px',
+                              borderRadius: '6px',
+                              backgroundColor: 'var(--table-header-bg)',
+                              border: '1px solid var(--border)',
+                              color: 'var(--primary)'
+                            }}
+                          >
+                            {btn.text}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {msg.status === 'FAILED' && msg.failureReason && (
+                      <div style={{ fontSize: '11.5px', color: 'var(--danger)', marginTop: '2px' }}>
+                        {msg.failureReason}
+                      </div>
+                    )}
+
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '6px', marginTop: '2px' }}>
+                      <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{timeText}</span>
+                      {!isInbound && renderChatTick(msg.status)}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
         </div>
       ) : (
         <>
@@ -384,6 +841,96 @@ export const MessagesPage: React.FC = () => {
               value={statsLoaded ? stats.failed : 'N/A'}
               icon={<AlertCircle size={18} style={{ color: 'var(--danger)' }} />}
             />
+          </div>
+
+          {/* IST Date Range Filter Bar (Default: Today) */}
+          <div
+            style={{
+              padding: '10px 16px',
+              marginBottom: '12px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap',
+              backgroundColor: 'var(--bg-surface)',
+              border: '1px solid var(--border)',
+              borderRadius: '10px',
+              boxShadow: 'var(--card-shadow)'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                <Calendar size={14} /> Period (IST):
+              </span>
+              {(
+                [
+                  { key: 'TODAY', label: 'Today' },
+                  { key: 'THIS_WEEK', label: 'This Week' },
+                  { key: 'THIS_MONTH', label: 'This Month' },
+                  { key: 'CUSTOM', label: 'Custom' }
+                ] as const
+              ).map((item) => {
+                const isActive = datePreset === item.key;
+                return (
+                  <Button
+                    key={item.key}
+                    variant={isActive ? 'primary' : 'outline'}
+                    size="sm"
+                    onClick={() => {
+                      setDatePreset(item.key);
+                      setPage(1);
+                    }}
+                  >
+                    {item.label}
+                  </Button>
+                );
+              })}
+
+              {datePreset === 'CUSTOM' && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginLeft: '4px' }}>
+                  <input
+                    type="date"
+                    value={customFromDate}
+                    max={customToDate || undefined}
+                    onChange={(e) => {
+                      setCustomFromDate(e.target.value);
+                      setPage(1);
+                    }}
+                    style={{
+                      padding: '5px 8px',
+                      borderRadius: '6px',
+                      border: '1px solid var(--border)',
+                      backgroundColor: 'var(--bg-surface)',
+                      color: 'var(--text-primary)',
+                      fontSize: '12px'
+                    }}
+                  />
+                  <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>to</span>
+                  <input
+                    type="date"
+                    value={customToDate}
+                    min={customFromDate || undefined}
+                    onChange={(e) => {
+                      setCustomToDate(e.target.value);
+                      setPage(1);
+                    }}
+                    style={{
+                      padding: '5px 8px',
+                      borderRadius: '6px',
+                      border: '1px solid var(--border)',
+                      backgroundColor: 'var(--bg-surface)',
+                      color: 'var(--text-primary)',
+                      fontSize: '12px'
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+
+            <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', fontWeight: 500 }}>
+              {activeDateRange.label}
+            </span>
           </div>
 
           {/* Search & Filters */}
@@ -567,9 +1114,28 @@ export const MessagesPage: React.FC = () => {
                           <div style={{ fontWeight: 600, fontSize: '13.5px', color: 'var(--text-primary)' }}>
                             {log.recipientName ?? 'N/A'}
                           </div>
-                          <div style={{ fontSize: '12px', fontFamily: 'monospace', color: 'var(--text-muted)' }}>
+                          <button
+                            type="button"
+                            onClick={() => openConversation(log.recipientPhone)}
+                            title="Open WhatsApp conversation history"
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              padding: 0,
+                              marginTop: '2px',
+                              fontSize: '12px',
+                              fontFamily: 'monospace',
+                              color: 'var(--primary)',
+                              cursor: 'pointer',
+                              textDecoration: 'underline',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px'
+                            }}
+                          >
+                            <Phone size={11} />
                             {log.recipientPhone}
-                          </div>
+                          </button>
                         </td>
                         <td style={{ padding: '14px 18px' }}>
                           <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)' }}>

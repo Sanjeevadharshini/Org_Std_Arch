@@ -1,6 +1,11 @@
 import { api } from './api';
 import type { ApiResponse } from '../types/api.types';
-import type { MessageLogItem, MessageLogQuery, MessageLogStats } from '../types/message.types';
+import type {
+  CustomerConversation,
+  MessageLogItem,
+  MessageLogQuery,
+  MessageLogStats
+} from '../types/message.types';
 
 export const messageService = {
   async getLogs(query: MessageLogQuery = {}): Promise<{
@@ -24,8 +29,29 @@ export const messageService = {
     };
   },
 
-  async getStats(params: { applicationId?: string; source?: string } = {}): Promise<MessageLogStats> {
+  async getStats(params: {
+    applicationId?: string;
+    source?: string;
+    startDate?: string;
+    endDate?: string;
+  } = {}): Promise<MessageLogStats> {
     const res = await api.get<ApiResponse<MessageLogStats>>('/v1/messages/stats', { params });
+    return res.data.data;
+  },
+
+  async getConversation(
+    phone: string,
+    params: { limit?: number; before?: string } = {}
+  ): Promise<CustomerConversation> {
+    const res = await api.get<ApiResponse<CustomerConversation>>(
+      `/v1/messages/conversation/${encodeURIComponent(phone)}`,
+      {
+        params: {
+          limit: params.limit ?? 10,
+          before: params.before || undefined
+        }
+      }
+    );
     return res.data.data;
   },
 

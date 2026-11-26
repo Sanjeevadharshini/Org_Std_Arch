@@ -171,6 +171,6 @@ Every data list, table, and catalog screen must strictly implement the dual-stat
 7. **Screen 7 & 8 — Broadcasting, Bulk Excel Hub & Dispatch Tracker (`/broadcasting`)**: Excel upload, variable validation, scheduled/queued dispatch, and live delivery/read/failed tracker *(Owner + Admin + Marketing only; blocked for Dev)*.
 8. **Screen 9 — End-to-End Messages & Customer Chat View (`/messages`)**: Wire existing `messages` module to `/messages` with source filtering (`Playground`, `Broadcast`, `API`, `Inbound`), inbound reply classification, and phone-number-based recent/paginated chat history.
 9. **Screen 10 — Reports & Cost Export (`/reports`)**: App-wise, category-wise, and campaign-wise delivery & Meta cost reports with CSV/Excel export.
-
+10. Contacts by grouping- unique
 
 

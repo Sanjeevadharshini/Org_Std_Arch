@@ -784,8 +784,9 @@ export class BroadcastService {
     recipient_id?: string;
     errors?: any[];
   }): Promise<boolean> {
+    const { logModel, campaignModel } = this.getScopedModels();
     const { id: wamid, status, timestamp, errors } = statusObj;
-    const log = await MessageLogModel.findOne({ wamid });
+    const log = await logModel.findOne({ wamid });
 
     if (!log) {
       return false;
@@ -812,22 +813,96 @@ export class BroadcastService {
     // If campaign linked, update campaign stats
     if (log.campaignId) {
       if (status === 'delivered') {
-        await BroadcastCampaignModel.updateOne(
+        await campaignModel.updateOne(
           { campaignId: log.campaignId },
           { $inc: { 'stats.delivered': 1 } }
         );
       } else if (status === 'read') {
-        await BroadcastCampaignModel.updateOne(
+        await campaignModel.updateOne(
           { campaignId: log.campaignId },
           { $inc: { 'stats.read': 1 } }
         );
       } else if (status === 'failed') {
-        await BroadcastCampaignModel.updateOne(
+        await campaignModel.updateOne(
           { campaignId: log.campaignId },
           { $inc: { 'stats.failed': 1 } }
         );
       }
     }
+
+    return true;
+  }
+
+  /**
+   * Handle Incoming Customer Messages / Interactive Button Replies from Meta Webhook
+   */
+  public async handleWebhookInboundMessage(
+    msgObj: {
+      id: string;
+      from: string;
+      timestamp?: string;
+      type?: string;
+      text?: { body?: string };
+      button?: { text?: string; payload?: string };
+      interactive?: {
+        type?: string;
+        button_reply?: { id?: string; title?: string };
+        list_reply?: { id?: string; title?: string };
+      };
+      image?: { caption?: string };
+      document?: { caption?: string; filename?: string };
+      video?: { caption?: string };
+    },
+    contactName?: string
+  ): Promise<boolean> {
+    const tenantId = tenantContext.getTenantId();
+    const { logModel } = this.getScopedModels();
+
+    if (!msgObj?.id || !msgObj?.from) {
+      return false;
+    }
+
+    // Deduplicate webhook retries by wamid
+    const existing = await logModel.findOne({ wamid: msgObj.id }).select('_id').lean();
+    if (existing) {
+      return false;
+    }
+
+    const extractedText =
+      msgObj.text?.body ||
+      msgObj.button?.text ||
+      msgObj.interactive?.button_reply?.title ||
+      msgObj.interactive?.list_reply?.title ||
+      msgObj.image?.caption ||
+      msgObj.document?.caption ||
+      msgObj.document?.filename ||
+      msgObj.video?.caption ||
+      `[${msgObj.type || 'message'}]`;
+
+    // Inherit applicationId from the latest outbound message to this phone if available
+    const latestOutbound = await logModel
+      .findOne({ recipientPhone: msgObj.from, direction: { $ne: 'INBOUND' } })
+      .sort({ createdAt: -1 })
+      .select('applicationId')
+      .lean();
+
+    const eventTime = msgObj.timestamp ? new Date(Number(msgObj.timestamp) * 1000) : new Date();
+
+    await logModel.create({
+      tenantId,
+      direction: 'INBOUND',
+      messageType: msgObj.type || 'text',
+      textBody: extractedText,
+      source: 'INBOUND',
+      applicationId: latestOutbound?.applicationId || 'INBOUND',
+      templateName: msgObj.button?.text || msgObj.interactive?.button_reply?.title || 'customer_reply',
+      recipientPhone: msgObj.from,
+      recipientName: contactName || undefined,
+      wamid: msgObj.id,
+      status: 'DELIVERED',
+      deliveredAt: eventTime,
+      sentAt: eventTime
+    });
 
     return true;
   }

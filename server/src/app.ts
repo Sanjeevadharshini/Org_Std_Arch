@@ -16,8 +16,7 @@ import { templateRoutes } from './modules/templates/template.routes.js';
 import { botFlowRoutes } from './modules/bot-flows/bot-flow.routes.js';
 import { broadcastRoutes } from './modules/broadcasting/broadcast.routes.js';
 import { messageRoutes } from './modules/messages/message.routes.js';
-// Phase-by-phase modules (enabled as each screen moves to dedicated tenant DB):
-// import { webhookRoutes } from './modules/broadcasting/webhook.routes.js';
+import { webhookRoutes } from './modules/broadcasting/webhook.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -71,8 +70,8 @@ export function createApp(): Express {
   app.use('/api/v1/bot-flows', botFlowRoutes);
   app.use('/api/v1/broadcasting', broadcastRoutes);
   app.use('/api/v1/messages', messageRoutes);
-  // Upcoming phase-by-phase modules:
-  // app.use('/api/v1/webhook', webhookRoutes);
+  app.use('/api/v1/webhook', webhookRoutes);
+  app.use('/api/webhook', webhookRoutes);
   // app.use('/api/v1/messages/webhook', webhookRoutes);
   // app.use('/api/webhook', webhookRoutes);
   // app.use('/webhook', webhookRoutes);

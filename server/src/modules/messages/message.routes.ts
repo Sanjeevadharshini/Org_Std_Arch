@@ -23,6 +23,13 @@ router.get(
   (req, res, next) => controller.getStats(req, res, next)
 );
 
+router.get(
+  '/conversation/:phone',
+  authenticate,
+  requireRole('SUPER_ADMIN', 'TENANT_OWNER', 'TENANT_ADMIN', 'TENANT_TECH', 'TENANT_MARKETING'),
+  (req, res, next) => controller.getConversation(req, res, next)
+);
+
 router.post(
   '/:id/retry',
   authenticate,

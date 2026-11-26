@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import { TemplateService } from '../templates/template.service.js';
+import { TemplateModel } from '../templates/template.schema.js';
 import { ApplicationModel } from '../applications/application.schema.js';
 import { MessageLogModel } from '../broadcasting/broadcast.schema.js';
 import { BroadcastService } from '../broadcasting/broadcast.service.js';
@@ -40,7 +41,16 @@ export class MessageController {
       const status = req.query.status as string | undefined;
       const source = req.query.source as string | undefined;
       const applicationId = req.query.applicationId as string | undefined;
+      const startDate = req.query.startDate as string | undefined;
+      const endDate = req.query.endDate as string | undefined;
       const search = (req.query.search as string | undefined)?.trim();
+
+      if (startDate || endDate) {
+        const createdAtFilter: Record<string, Date> = {};
+        if (startDate) createdAtFilter.$gte = new Date(startDate);
+        if (endDate) createdAtFilter.$lte = new Date(endDate);
+        filter.createdAt = createdAtFilter;
+      }
 
       if (status && status !== 'ALL') {
         filter.status = status;
@@ -101,6 +111,15 @@ export class MessageController {
       const filter: Record<string, unknown> = {};
       const applicationId = req.query.applicationId as string | undefined;
       const source = req.query.source as string | undefined;
+      const startDate = req.query.startDate as string | undefined;
+      const endDate = req.query.endDate as string | undefined;
+
+      if (startDate || endDate) {
+        const createdAtFilter: Record<string, Date> = {};
+        if (startDate) createdAtFilter.$gte = new Date(startDate);
+        if (endDate) createdAtFilter.$lte = new Date(endDate);
+        filter.createdAt = createdAtFilter;
+      }
 
       if (source && source !== 'ALL') {
         filter.source = source;
@@ -124,6 +143,103 @@ export class MessageController {
       ]);
 
       ResponseHelper.success(res, { total, sent, delivered, read, failed });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * GET /v1/messages/conversation/:phone
+   * Cursor-paginated chronological message history from DB for a specific phone number.
+   * Supports `limit` (default 10) and `before` (ISO timestamp cursor for loading older messages).
+   */
+  public async getConversation(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      this.ensureTenantWorkspace(req);
+      const dbName = tenantContext.getDbName();
+      const logModel = getScopedModel(MessageLogModel, dbName);
+      const templateModel = getScopedModel(TemplateModel, dbName);
+      const allowedAppIds = resolveAllowedAppIds(req.user);
+
+      const rawPhone = decodeURIComponent(req.params.phone as string).trim();
+      if (!rawPhone) {
+        throw new ValidationError('Phone number is required.');
+      }
+
+      const limit = Math.max(1, Math.min(50, Number(req.query.limit) || 10));
+      const before = req.query.before as string | undefined;
+
+      const baseFilter: Record<string, unknown> = {
+        recipientPhone: rawPhone
+      };
+      if (allowedAppIds !== undefined) {
+        baseFilter.applicationId = { $in: allowedAppIds };
+      }
+
+      const queryFilter: Record<string, unknown> = { ...baseFilter };
+      if (before) {
+        const beforeDate = new Date(before);
+        if (!Number.isNaN(beforeDate.getTime())) {
+          queryFilter.createdAt = { $lt: beforeDate };
+        }
+      }
+
+      const [totalMessages, rawDocs, latestDoc, latestNamedDoc] = await Promise.all([
+        logModel.countDocuments(baseFilter),
+        logModel.find(queryFilter).sort({ createdAt: -1 }).limit(limit + 1).lean(),
+        logModel.findOne(baseFilter).sort({ createdAt: -1 }).select('createdAt').lean(),
+        logModel.findOne({ ...baseFilter, recipientName: { $exists: true, $ne: '' } }).sort({ createdAt: -1 }).select('recipientName').lean()
+      ]);
+
+      const hasMoreOlder = rawDocs.length > limit;
+      const slicedDesc = hasMoreOlder ? rawDocs.slice(0, limit) : rawDocs;
+      const messages = [...slicedDesc].reverse();
+
+      // Fetch referenced templates from tenant DB to render exact message text
+      const templateNames = Array.from(new Set(messages.map((m) => m.templateName).filter(Boolean)));
+      const templates =
+        templateNames.length > 0
+          ? await templateModel.find({ name: { $in: templateNames } }).select('name components language category').lean()
+          : [];
+      const templateMap = new Map(templates.map((t) => [t.name, t]));
+
+      const enrichedMessages = messages.map((m) => {
+        const tpl = templateMap.get(m.templateName);
+        const bodyComp = tpl?.components?.find((c: any) => c.type === 'BODY');
+        const footerComp = tpl?.components?.find((c: any) => c.type === 'FOOTER');
+        const headerComp = tpl?.components?.find((c: any) => c.type === 'HEADER');
+        const buttonsComp = tpl?.components?.find((c: any) => c.type === 'BUTTONS');
+
+        return {
+          ...m,
+          direction: m.direction || (m.source === 'INBOUND' ? 'INBOUND' : 'OUTBOUND'),
+          templatePreview: tpl
+            ? {
+                category: tpl.category,
+                language: tpl.language,
+                headerFormat: headerComp?.format,
+                headerText: headerComp?.text,
+                bodyText: bodyComp?.text,
+                footerText: footerComp?.text,
+                buttons: buttonsComp?.buttons
+              }
+            : null
+        };
+      });
+
+      const oldestCursor = messages.length > 0 ? messages[0].createdAt : null;
+      const latestCursor = messages.length > 0 ? messages[messages.length - 1].createdAt : null;
+
+      ResponseHelper.success(res, {
+        phone: rawPhone,
+        contactName: latestNamedDoc?.recipientName ?? null,
+        totalMessages,
+        hasMoreOlder,
+        oldestCursor,
+        latestCursor,
+        lastActivityAt: latestDoc?.createdAt ?? null,
+        messages: enrichedMessages
+      });
     } catch (error) {
       next(error);
     }

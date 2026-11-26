@@ -54,6 +54,14 @@ const broadcastCampaignSchema = new Schema<BroadcastCampaignDocument>(
 const messageLogSchema = new Schema<MessageLogDocument>(
   {
     tenantId: { type: String, required: true, index: true },
+    direction: {
+      type: String,
+      enum: ['OUTBOUND', 'INBOUND'],
+      default: 'OUTBOUND',
+      index: true
+    },
+    messageType: { type: String, default: 'template', trim: true },
+    textBody: { type: String, trim: true },
     source: { type: String, default: 'BROADCAST', index: true },
     sentByUserId: { type: String, trim: true, index: true },
     campaignId: { type: String, trim: true, index: true },

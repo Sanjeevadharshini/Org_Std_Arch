@@ -42,6 +42,9 @@ export interface IMessageLog {
   id?: string;
   _id?: string;
   tenantId: string;
+  direction?: 'OUTBOUND' | 'INBOUND';
+  messageType?: string;
+  textBody?: string;
   source?: DispatchSource;
   sentByUserId?: string;
   campaignId?: string;
