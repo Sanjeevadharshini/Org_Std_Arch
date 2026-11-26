@@ -49,7 +49,7 @@ export const TemplateHubPage: React.FC = () => {
 
   // Filters & Pagination
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(9);
+  const [limit, setLimit] = useState(6);
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
 
@@ -77,6 +77,9 @@ export const TemplateHubPage: React.FC = () => {
   const [recipientPhone, setRecipientPhone] = useState<string>('919876543210');
   const [dynamicVariables, setDynamicVariables] = useState<Record<string, string>>({});
   const [headerMediaUrl, setHeaderMediaUrl] = useState<string>('');
+  const [headerTextVar, setHeaderTextVar] = useState<string>('');
+  const [carouselCardMediaUrls, setCarouselCardMediaUrls] = useState<string[]>([]);
+  const [buttonUrlParam, setButtonUrlParam] = useState<string>('');
   const [sending, setSending] = useState(false);
   const [dispatchResult, setDispatchResult] = useState<SendTemplateResult | null>(null);
 
@@ -177,6 +180,23 @@ export const TemplateHubPage: React.FC = () => {
     return uniqueNums.sort((a, b) => Number(a) - Number(b));
   }, [currentPlaygroundTemplate]);
 
+  // Detect Header Text Variable, Carousel Cards, and Dynamic URL Button in Playground
+  const playgroundHeaderTextComp = useMemo(() => {
+    const h = currentPlaygroundTemplate?.components?.find((c) => c.type === 'HEADER' && c.format === 'TEXT');
+    if (h && /\{\{([a-zA-Z0-9_-]+)\}\}/.test(h.text || '')) return h;
+    return null;
+  }, [currentPlaygroundTemplate]);
+
+  const playgroundCarouselCards = useMemo(() => {
+    const c = currentPlaygroundTemplate?.components?.find((comp) => comp.type === 'CAROUSEL');
+    return c && Array.isArray(c.cards) ? c.cards : [];
+  }, [currentPlaygroundTemplate]);
+
+  const playgroundDynamicButton = useMemo(() => {
+    const bComp = currentPlaygroundTemplate?.components?.find((c) => c.type === 'BUTTONS');
+    return bComp?.buttons?.find((b) => b.type === 'URL' && /\{\{([a-zA-Z0-9_-]+)\}\}/.test(b.url || '')) || null;
+  }, [currentPlaygroundTemplate]);
+
   // Auto-initialize default values for detected variables
   useEffect(() => {
     if (!currentPlaygroundTemplate) return;
@@ -190,8 +210,15 @@ export const TemplateHubPage: React.FC = () => {
 
     setDynamicVariables(initialVars);
 
-    // Header media example if applicable
+    // Header text variable example
     const headerComp = currentPlaygroundTemplate.components?.find((c) => c.type === 'HEADER');
+    if (headerComp?.format === 'TEXT' && /\{\{([a-zA-Z0-9_-]+)\}\}/.test(headerComp.text || '')) {
+      setHeaderTextVar(headerComp.example?.header_text?.[0] || 'Special Offer');
+    } else {
+      setHeaderTextVar('');
+    }
+
+    // Header media example if applicable
     if (headerComp?.format === 'IMAGE') {
       setHeaderMediaUrl('https://images.unsplash.com/photo-1579208575657-c595a053b9b7?q=80&w=800&auto=format&fit=crop');
     } else if (headerComp?.format === 'DOCUMENT') {
@@ -199,7 +226,21 @@ export const TemplateHubPage: React.FC = () => {
     } else {
       setHeaderMediaUrl('');
     }
-  }, [currentPlaygroundTemplate, extractedVariables]);
+
+    // Carousel card images
+    if (playgroundCarouselCards.length > 0) {
+      const fallback = [
+        'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800',
+        'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=800',
+        'https://images.unsplash.com/photo-1540420773420-3366772f4999?w=800'
+      ];
+      setCarouselCardMediaUrls(playgroundCarouselCards.map((_, idx) => fallback[idx % fallback.length]));
+    } else {
+      setCarouselCardMediaUrls([]);
+    }
+
+    setButtonUrlParam('');
+  }, [currentPlaygroundTemplate, extractedVariables, playgroundCarouselCards]);
 
   // Switch to Playground with a specific template pre-selected
   const handleOpenPlaygroundWith = (template: Template) => {
@@ -239,6 +280,10 @@ export const TemplateHubPage: React.FC = () => {
       toast.error('Please enter a valid recipient phone number.');
       return;
     }
+    if (playgroundDynamicButton && !buttonUrlParam.trim()) {
+      toast.error('Dynamic Button URL suffix is required by Meta for this template.');
+      return;
+    }
 
     try {
       setSending(true);
@@ -250,7 +295,10 @@ export const TemplateHubPage: React.FC = () => {
         templateName: currentPlaygroundTemplate.name,
         language: currentPlaygroundTemplate.language || 'en_US',
         variables: dynamicVariables,
-        headerMediaUrl: headerMediaUrl.trim() || undefined
+        headerMediaUrl: headerMediaUrl.trim() || undefined,
+        headerText: playgroundHeaderTextComp ? headerTextVar.trim() || undefined : undefined,
+        carouselCardMediaUrls: carouselCardMediaUrls.length > 0 ? carouselCardMediaUrls : undefined,
+        buttonUrlParam: playgroundDynamicButton ? buttonUrlParam.trim() || undefined : undefined
       });
 
       setDispatchResult(result);
@@ -1003,6 +1051,62 @@ dispatchWhatsAppTemplate();`;
                     value={headerMediaUrl}
                     onChange={(e) => setHeaderMediaUrl(e.target.value)}
                   />
+                </div>
+              )}
+
+              {/* Header Text Variable */}
+              {playgroundHeaderTextComp && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
+                    Header Text Variable ({playgroundHeaderTextComp.text})
+                  </label>
+                  <Input
+                    placeholder="Enter header variable value..."
+                    value={headerTextVar}
+                    onChange={(e) => setHeaderTextVar(e.target.value)}
+                  />
+                </div>
+              )}
+
+              {/* Carousel Card Image URLs */}
+              {playgroundCarouselCards.length > 0 && (
+                <div style={{ padding: '14px', backgroundColor: 'var(--table-header-bg)', borderRadius: '8px', border: '1px solid var(--border)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                    Carousel Card Images ({playgroundCarouselCards.length} Cards)
+                  </div>
+                  {playgroundCarouselCards.map((_, idx) => (
+                    <div key={idx}>
+                      <label style={{ display: 'block', fontSize: '12px', fontWeight: 500, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                        Card #{idx + 1} Image URL
+                      </label>
+                      <Input
+                        placeholder="https://images.unsplash.com/..."
+                        value={carouselCardMediaUrls[idx] || ''}
+                        onChange={(e) => {
+                          const updated = [...carouselCardMediaUrls];
+                          updated[idx] = e.target.value;
+                          setCarouselCardMediaUrls(updated);
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Dynamic Button URL Suffix */}
+              {playgroundDynamicButton && (
+                <div>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
+                    Dynamic Button URL Suffix <span style={{ color: 'var(--danger)' }}>*</span>
+                  </label>
+                  <Input
+                    placeholder="e.g. profile/101 or dashboard"
+                    value={buttonUrlParam}
+                    onChange={(e) => setButtonUrlParam(e.target.value)}
+                  />
+                  <span style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px', display: 'block' }}>
+                    Appended to {playgroundDynamicButton.url}: {playgroundDynamicButton.url?.replace(/\{\{([a-zA-Z0-9_-]+)\}\}/, buttonUrlParam || '{{1}}')}
+                  </span>
                 </div>
               )}
 

@@ -1,0 +1,968 @@
+/* ==========================================================================
+   24-Hour Interactive Bot Flow Studio & Pack Catalog Styles
+   Strictly complies with design tokens and universal dark/light themes
+   ========================================================================== */
+
+/* Card Catalog Grid */
+.bot-studio-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+  gap: 18px;
+  width: 100%;
+}
+
+@media (max-width: 640px) {
+  .bot-studio-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Bot Flow Card */
+.bot-flow-card {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: var(--card-shadow);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  position: relative;
+}
+
+.bot-flow-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-card-hover);
+  border-color: var(--primary-border);
+}
+
+.bot-flow-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.bot-flow-card-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.bot-flow-card-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bot-flow-card-flowid {
+  font-size: 11px;
+  font-family: monospace;
+  color: var(--text-muted);
+}
+
+/* Meta Tags / Badges Row */
+.bot-flow-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.bot-flow-template-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-family: monospace;
+  background: var(--accent-light);
+  color: var(--accent);
+  border: 1px solid var(--accent-border);
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+
+.bot-flow-app-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--primary-light);
+  color: var(--primary);
+  border: 1px solid var(--primary-border);
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+
+/* Description */
+.bot-flow-desc {
+  font-size: 13px;
+  color: var(--text-muted);
+  line-height: 1.5;
+  margin: 12px 0 0 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* Structure Preview Box */
+.bot-flow-structure-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-top: 14px;
+  font-size: 12px;
+}
+
+.bot-flow-structure-stats {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.bot-flow-stat-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-muted);
+}
+
+.bot-flow-stat-highlight {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.bot-flow-updated-at {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Card Actions Footer */
+.bot-flow-card-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.bot-flow-action-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bot-flow-action-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+
+/* ==========================================================================
+   View B: Interactive Flow Studio Canvas & Sub-Template Builder Styles
+   ========================================================================== */
+
+/* Top Builder Header Bar */
+.flow-builder-topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 18px;
+  box-shadow: var(--card-shadow);
+  position: relative;
+  overflow: visible;
+  z-index: 20;
+}
+
+.flow-builder-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 300px;
+}
+
+.flow-builder-topbar-mid {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 400px;
+  overflow: visible;
+}
+
+.flow-builder-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Dotted Canvas Background */
+.flow-canvas {
+  background-color: var(--bg-page);
+  background-image: radial-gradient(var(--border) 1.5px, transparent 1.5px);
+  background-size: 22px 22px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  min-height: 620px;
+  padding: 24px;
+  position: relative;
+  overflow-x: auto;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.03);
+}
+
+.flow-canvas-columns {
+  display: grid;
+  grid-template-columns: minmax(340px, 420px) minmax(360px, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .flow-canvas-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Column 1: Root Trigger Card */
+.flow-root-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: var(--card-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.flow-root-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+}
+
+.flow-root-card-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.flow-template-preview-box {
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-primary);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.flow-template-header-text {
+  font-weight: 600;
+  color: var(--primary);
+  font-size: 12px;
+}
+
+.flow-template-body-text {
+  white-space: pre-wrap;
+  color: var(--text-primary);
+}
+
+.flow-template-footer-text {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Button Trigger Rows */
+.flow-buttons-list-title {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.flow-button-trigger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  transition: all 0.15s ease;
+}
+
+.flow-button-trigger-row.configured {
+  border-color: var(--primary-border);
+  background: var(--primary-light);
+}
+
+.flow-button-text-pill {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Column 2: Sub-Templates Column */
+.flow-subtemplates-column {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.flow-subtemplates-placeholder {
+  border: 2px dashed var(--border);
+  border-radius: 14px;
+  padding: 60px 24px;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.4);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+[data-theme="dark"] .flow-subtemplates-placeholder {
+  background: rgba(16, 21, 34, 0.4);
+}
+
+.flow-subtemplate-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--primary);
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: var(--card-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: relative;
+}
+
+.flow-subtemplate-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 10px;
+}
+
+.flow-subtemplate-card-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--primary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.flow-child-buttons-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.flow-child-button-pill {
+  font-size: 11.5px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Slide-Over Drawer for Sub-Template Builder */
+.flow-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--overlay-bg);
+  backdrop-filter: blur(3px);
+  z-index: 1000;
+  animation: fadeIn 0.2s ease;
+}
+
+.flow-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 520px;
+  max-width: 95vw;
+  background: var(--bg-surface);
+  border-left: 1px solid var(--border);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.25);
+  z-index: 1001;
+  display: flex;
+  flex-direction: column;
+  animation: slideInRight 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes slideInRight {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.flow-drawer-header {
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.flow-drawer-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.flow-drawer-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0;
+}
+
+.flow-drawer-subtitle {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.flow-drawer-body {
+  padding: 24px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  flex: 1;
+}
+
+.flow-drawer-footer {
+  padding: 16px 24px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  background: var(--bg-surface);
+}
+
+/* Child Button Editor Row */
+.child-button-editor-card {
+  background: var(--bg-page);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Quick Reply Nested Sub-Template Box inside Drawer */
+.nested-subtemplate-status-box {
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  transition: all 0.15s ease;
+}
+
+.nested-subtemplate-status-box.unlinked {
+  background: var(--bg-surface);
+  border: 1px dashed var(--border);
+  align-items: center;
+  justify-content: space-between;
+  flex-direction: row;
+}
+
+.nested-subtemplate-status-box.linked {
+  background: var(--accent-light);
+  border: 1px solid var(--accent-border);
+}
+
+/* Tree Branch Indent in Column 2 */
+.flow-tree-branch {
+  margin-left: 20px;
+  padding-left: 18px;
+  border-left: 2px dashed var(--primary-border);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+  position: relative;
+}
+
+.flow-tree-branch::before {
+  content: '';
+  position: absolute;
+  top: 18px;
+  left: 0;
+  width: 14px;
+  height: 2px;
+  border-top: 2px dashed var(--primary-border);
+}
+
+/* Level 2 Nested Sub-Template Card in Column 2 */
+.flow-nested-subtemplate-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: 12px;
+  padding: 14px 16px;
+  box-shadow: var(--card-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.flow-nested-subtemplate-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+}
+
+.flow-nested-subtemplate-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* Nested Modal / Sub-Drawer for Level 2 configuration */
+.flow-nested-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--overlay-bg);
+  backdrop-filter: blur(4px);
+  z-index: 1100;
+  animation: fadeIn 0.18s ease;
+}
+
+.flow-nested-modal {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 580px;
+  max-width: 94vw;
+  max-height: 88vh;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.3);
+  z-index: 1101;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: fadeInScale 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes fadeInScale {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -47%) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+.flow-nested-modal-header {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.flow-nested-modal-body {
+  padding: 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+}
+
+.flow-nested-modal-footer {
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  background: var(--bg-surface);
+}
+
+/* Common Fallback Reply Box */
+.flow-fallback-message-box {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--warning);
+  border-radius: 12px;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: var(--card-shadow);
+  margin-bottom: 20px;
+}
+
+/* Variables & Payload Sample Values Box */
+.flow-variables-box {
+  background: var(--bg-page);
+  border: 1px solid var(--primary-border);
+  border-left: 3px solid var(--primary);
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.flow-variables-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.flow-variable-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.flow-variable-tag {
+  font-size: 11px;
+  font-family: monospace;
+  font-weight: 700;
+  color: var(--primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.flow-live-preview-box {
+  background: var(--bg-surface);
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin-top: 6px;
+}
+
+.flow-variable-highlight {
+  background: var(--primary-light);
+  color: var(--primary);
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-weight: 600;
+  font-family: monospace;
+}
+
+/* Standalone Fallback Response Template Card */
+.flow-fallback-template-section {
+  margin-bottom: 24px;
+  width: 100%;
+}
+
+.flow-fallback-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--warning);
+  border-radius: 14px;
+  padding: 18px 20px;
+  box-shadow: var(--card-shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: all 0.18s ease;
+}
+
+.flow-fallback-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+}
+
+.flow-fallback-preview-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* ==========================================================================
+   Interactive WhatsApp Phone Simulator Modal
+   ========================================================================== */
+.flow-simulator-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--overlay-bg);
+  backdrop-filter: blur(4px);
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  animation: fadeIn 0.2s ease;
+}
+
+.flow-simulator-modal {
+  width: 440px;
+  max-width: 95vw;
+  height: 720px;
+  max-height: 94vh;
+  background: #0b141a;
+  border: 8px solid #202c33;
+  border-radius: 36px;
+  box-shadow: 0 25px 60px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  animation: fadeInScale 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.flow-simulator-notch {
+  width: 120px;
+  height: 18px;
+  background: #202c33;
+  border-bottom-left-radius: 12px;
+  border-bottom-right-radius: 12px;
+  margin: 0 auto;
+}
+
+.flow-simulator-header {
+  background: #202c33;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: #e9edef;
+  border-bottom: 1px solid #111b21;
+}
+
+.flow-simulator-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.flow-simulator-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #00a884;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.flow-simulator-chat-area {
+  flex: 1;
+  background-color: #0b141a;
+  background-image: radial-gradient(#202c33 1px, transparent 1px);
+  background-size: 18px 18px;
+  padding: 16px 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* WhatsApp Message Bubbles */
+.flow-sim-bubble {
+  max-width: 85%;
+  border-radius: 10px;
+  padding: 8px 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: relative;
+  word-break: break-word;
+  animation: fadeIn 0.15s ease;
+}
+
+.flow-sim-bubble.bot {
+  align-self: flex-start;
+  background: #202c33;
+  color: #e9edef;
+  border-top-left-radius: 2px;
+}
+
+.flow-sim-bubble.user {
+  align-self: flex-end;
+  background: #005c4b;
+  color: #e9edef;
+  border-top-right-radius: 2px;
+}
+
+.flow-sim-bubble-header {
+  font-size: 11px;
+  font-weight: 700;
+  color: #00a884;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 4px;
+}
+
+.flow-sim-bubble-body {
+  white-space: pre-wrap;
+}
+
+.flow-sim-bubble-footer {
+  font-size: 10.5px;
+  color: #8696a0;
+  margin-top: 2px;
+}
+
+.flow-sim-bubble-time {
+  font-size: 10px;
+  color: #8696a0;
+  align-self: flex-end;
+  margin-top: 2px;
+}
+
+.flow-sim-buttons-container {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  margin-top: 6px;
+  padding-top: 4px;
+  gap: 4px;
+}
+
+.flow-sim-button {
+  background: transparent;
+  border: none;
+  color: #53bdeb;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 8px;
+  text-align: center;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.flow-sim-button:hover {
+  background: rgba(83, 189, 235, 0.12);
+}
+
+.flow-simulator-input-bar {
+  background: #202c33;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid #111b21;
+}
+
+.flow-simulator-input {
+  flex: 1;
+  background: #2a3942;
+  border: none;
+  border-radius: 20px;
+  padding: 8px 14px;
+  color: #e9edef;
+  font-size: 13px;
+  outline: none;
+}
+
+.flow-simulator-input::placeholder {
+  color: #8696a0;
+}
+
+.flow-simulator-send-btn {
+  background: #00a884;
+  border: none;
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.flow-simulator-send-btn:hover {
+  transform: scale(1.05);
+}

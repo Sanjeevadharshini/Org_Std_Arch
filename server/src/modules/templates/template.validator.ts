@@ -13,5 +13,8 @@ export const sendTemplateMessageSchema = z.object({
   templateName: z.string().min(1, 'Template name is required'),
   language: z.string().default('en_US'),
   variables: z.record(z.string()).optional(),
-  headerMediaUrl: z.string().url('Header media must be a valid URL').optional()
+  headerMediaUrl: z.string().url('Header media must be a valid URL').optional(),
+  headerText: z.string().max(60).optional(),
+  carouselCardMediaUrls: z.array(z.string()).optional(),
+  buttonUrlParam: z.string().optional()
 });

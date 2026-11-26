@@ -143,4 +143,34 @@ Every data list, table, and catalog screen must strictly implement the dual-stat
 - All services, controllers, repositories, and UI views must strictly communicate with live MongoDB databases and official Meta Graph APIs.
 - Dummy mock arrays, fake timeouts, or simulated API responses in feature pages are strictly prohibited.
 
+---
+
+## 🗺️ TTM Message Hub — Screen-by-Screen Build Roadmap & 5-Tier RBAC Plan
+
+> **Architecture Direction:** Phase 1 covers internal multi-app operations (`Matrimony`, `EduSync`, `VCard` — external apps run their own cron jobs and call Hub APIs) with a single tenant DB. Phase 2 scales to a commercial multi-tenant SaaS with dedicated DB provisioning per tenant.  
+> **Visual Screen Plan:** [`dev-files/whatsapp-api-roadmap/TTM_MESSAGE_HUB_SCREEN_PLAN.html`](dev-files/whatsapp-api-roadmap/TTM_MESSAGE_HUB_SCREEN_PLAN.html)
+
+### 1. 5-Tier Role Hierarchy (Target RBAC Upgrade)
+
+| Display Name | Code Role | Scope & Access |
+| :--- | :--- | :--- |
+| **Platform Super Admin** | `SUPER_ADMIN` | Cross-DB platform owner — SaaS tenant onboarding, DB provisioning, billing, global health |
+| **Tenant Owner** | `TENANT_OWNER` | Dedicated DB owner — full tenant access, Meta WABA health, billing, user management |
+| **Tenant Admin** | `TENANT_ADMIN` | Dedicated DB ops admin — apps, templates, bot studio, broadcasts, E2E messages, reports, marketing restrictions |
+| **Tenant Developer** | `TENANT_TECH` | Dedicated DB technical — apps/API keys, webhooks, templates & playground, bot studio, E2E messages *(no bulk broadcasts or billing)* |
+| **Tenant Marketing** | `TENANT_MARKETING` | Dedicated DB restricted — approved templates, bulk Excel broadcasts, dispatch tracker, customer chat view, filtered reports *(user-level app/tab/limit locks)* |
+
+### 2. Phase 1 Screen-by-Screen Build Order
+
+1. **Screen 1 — Login, 5-Role Hierarchy & Route Guards (`/login`)**: Update backend/frontend roles (`SUPER_ADMIN`, `TENANT_OWNER`, `TENANT_ADMIN`, `TENANT_TECH`, `TENANT_MARKETING`), role-based landing redirect, sidebar visibility, and route guards.
+2. **Screen 2 — Usage, Cost & Health Dashboard (`/overview`)**: Merge/upgrade Meta health with App-wise & Category-wise (`Marketing`, `Utility`, `Authentication`, `Service`) message volume and cost analytics.
+3. **Screen 3 — Applications & Webhook Hub (`/applications`)**: Multi-app registration (`Matrimony`, `EduSync`, `VCard`), API key management, webhook configuration, and role-scoped visibility.
+4. **Screen 4 — Templates & Playground (`/templates`)**: Meta template sync, variable mapping, and live test dispatch playground for Developers and Admins.
+5. **Screen 5 — 24-Hr Bot Flow Studio (`/bot-studio`)**: Interactive button/keyword reply flows, fallback template triggers, and 24-hour customer service window handling.
+6. **Screen 6 — User Management & Restrictions (`/users`)**: Manage team members with granular per-user restrictions for `TENANT_MARKETING` (allowed apps, tabs, and daily send limits).
+7. **Screen 7 & 8 — Broadcasting, Bulk Excel Hub & Dispatch Tracker (`/broadcasting`)**: Excel upload, variable validation, scheduled/queued dispatch, and live delivery/read/failed tracker *(Owner + Admin + Marketing only; blocked for Dev)*.
+8. **Screen 9 — End-to-End Messages & Customer Chat View (`/messages`)**: Wire existing `messages` module to `/messages` with source filtering (`Playground`, `Broadcast`, `API`, `Inbound`), inbound reply classification, and phone-number-based recent/paginated chat history.
+9. **Screen 10 — Reports & Cost Export (`/reports`)**: App-wise, category-wise, and campaign-wise delivery & Meta cost reports with CSV/Excel export.
+
+
 

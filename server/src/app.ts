@@ -14,6 +14,9 @@ import { applicationRoutes } from './modules/applications/application.routes.js'
 import { metaHealthRoutes } from './modules/meta-health/meta-health.routes.js';
 import { templateRoutes } from './modules/templates/template.routes.js';
 import { messageRoutes } from './modules/messages/message.routes.js';
+import { botFlowRoutes } from './modules/bot-flows/bot-flow.routes.js';
+import { broadcastRoutes } from './modules/broadcasting/broadcast.routes.js';
+import { webhookRoutes } from './modules/broadcasting/webhook.routes.js';
 
 export function createApp(): Express {
   const app = express();
@@ -65,6 +68,12 @@ export function createApp(): Express {
   app.use('/api/v1/meta-health', metaHealthRoutes);
   app.use('/api/v1/templates', templateRoutes);
   app.use('/api/v1/messages', messageRoutes);
+  app.use('/api/v1/bot-flows', botFlowRoutes);
+  app.use('/api/v1/broadcasting', broadcastRoutes);
+  app.use('/api/v1/webhook', webhookRoutes);
+  app.use('/api/v1/messages/webhook', webhookRoutes);
+  app.use('/api/webhook', webhookRoutes);
+  app.use('/webhook', webhookRoutes);
 
   // 404 Catch-all handler
   app.use((_req, _res, next) => {

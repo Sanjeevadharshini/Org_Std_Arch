@@ -11,7 +11,7 @@ export interface TemplateButton {
 }
 
 export interface TemplateComponent {
-  type: 'HEADER' | 'BODY' | 'FOOTER' | 'BUTTONS';
+  type: 'HEADER' | 'BODY' | 'FOOTER' | 'BUTTONS' | 'CAROUSEL';
   format?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT' | 'LOCATION';
   text?: string;
   example?: {
@@ -20,6 +20,7 @@ export interface TemplateComponent {
     body_text?: string[][];
   };
   buttons?: TemplateButton[];
+  cards?: any[];
 }
 
 export interface Template {
@@ -44,6 +45,9 @@ export interface SendTemplatePayload {
   language?: string;
   variables?: Record<string, string>;
   headerMediaUrl?: string;
+  headerText?: string;
+  carouselCardMediaUrls?: string[];
+  buttonUrlParam?: string;
 }
 
 export interface SendTemplateResult {

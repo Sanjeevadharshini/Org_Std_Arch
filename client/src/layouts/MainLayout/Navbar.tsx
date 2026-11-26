@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useTheme } from '../../context/ThemeContext';
-import { Sun, Moon, Menu, X, LogOut, KeyRound, Palette, Activity, Users, MessageSquareCode } from 'lucide-react';
+import { Sun, Moon, Menu, X, LogOut, KeyRound, Palette, Activity, MessageSquareCode, Send } from 'lucide-react';
 import Swal from 'sweetalert2';
 import { ROUTES } from '../../app/router/routePaths';
 import type { AuthUser } from '../../types/auth.types';
@@ -15,7 +15,6 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
   const { theme, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const isSuperAdmin = user?.role === 'SUPER_ADMIN';
-  const canManageUsers = isSuperAdmin || user?.role === 'TENANT_ADMIN';
 
   const handleSignOutClick = async () => {
     const result = await Swal.fire({
@@ -61,7 +60,7 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
               <KeyRound size={16} />
               <span>Applications</span>
             </NavLink>
-            {canManageUsers && (
+            {/* {canManageUsers && (
               <NavLink
                 to={ROUTES.DASHBOARD.USERS}
                 className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
@@ -69,13 +68,27 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
                 <Users size={16} />
                 <span>Users</span>
               </NavLink>
-            )}
+            )} */}
             <NavLink
               to={ROUTES.DASHBOARD.TEMPLATES}
               className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
             >
               <MessageSquareCode size={16} />
               <span>Templates</span>
+            </NavLink>
+            {/* <NavLink
+              to={ROUTES.DASHBOARD.BOT_STUDIO}
+              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+            >
+              <Bot size={16} />
+              <span>Bot Studio</span>
+            </NavLink> */}
+            <NavLink
+              to={ROUTES.DASHBOARD.BROADCASTING}
+              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+            >
+              <Send size={16} />
+              <span>Broadcasting</span>
             </NavLink>
             {isSuperAdmin && (
               <>
@@ -86,13 +99,13 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
                   <Activity size={16} />
                   <span>Account Health</span>
                 </NavLink>
-                <NavLink
+                {/* <NavLink
                   to={ROUTES.DASHBOARD.GALLERY}
                   className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
                 >
                   <Palette size={16} />
                   <span>UI Gallery</span>
-                </NavLink>
+                </NavLink> */}
               </>
             )}
           </nav>
@@ -189,7 +202,7 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
                   <KeyRound size={18} />
                   <span>Applications & Webhooks</span>
                 </NavLink>
-                {canManageUsers && (
+                {/* {canManageUsers && (
                   <NavLink
                     to={ROUTES.DASHBOARD.USERS}
                     className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}
@@ -198,7 +211,7 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
                     <Users size={18} />
                     <span>Team & Users</span>
                   </NavLink>
-                )}
+                )} */}
                 <NavLink
                   to={ROUTES.DASHBOARD.TEMPLATES}
                   className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}
@@ -206,6 +219,22 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
                 >
                   <MessageSquareCode size={18} />
                   <span>Templates & Live Testing</span>
+                </NavLink>
+                {/* <NavLink
+                  to={ROUTES.DASHBOARD.BOT_STUDIO}
+                  className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <Bot size={18} />
+                  <span>Bot Studio & Packs</span>
+                </NavLink> */}
+                <NavLink
+                  to={ROUTES.DASHBOARD.BROADCASTING}
+                  className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  <Send size={18} />
+                  <span>Broadcasting & Bulk</span>
                 </NavLink>
                 {isSuperAdmin && (
                   <>

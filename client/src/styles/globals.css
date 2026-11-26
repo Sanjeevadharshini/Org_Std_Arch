@@ -22,6 +22,8 @@
 @import "./components/alerts.css";
 @import "./components/empty-state.css";
 @import "./components/swal.css";
+@import "./components/bot-studio.css";
+@import "./components/broadcasting.css";
 
 /* Enable selector-based dark mode for Tailwind v4 */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *, .dark, .dark *));

@@ -6,6 +6,7 @@ import { tenantContext } from '../../core/database/tenant-context.js';
 import { NotFoundError, ValidationError, ForbiddenError } from '../../utils/errors.js';
 import { env } from '../../config/env.js';
 import { SendTemplateMessagePayload, SendTemplateResponse } from './template.types.js';
+import { MessageLogModel } from '../broadcasting/broadcast.schema.js';
 
 export class TemplateService {
   constructor(private readonly templateRepo: TemplateRepository = new TemplateRepository()) {}
@@ -48,6 +49,8 @@ export class TemplateService {
           'Content-Type': 'application/json'
         }
       });
+      console.log(`https://graph.facebook.com/${version}/${wabaId}/message_templates?limit=100`)
+      console.log(token)
       const json = (await res.json()) as any;
 
       if (json.error) {
@@ -268,9 +271,17 @@ export class TemplateService {
       });
     }
 
-    // Header Media URL Mapping (if template has Image / Video / Document header)
-    if (payload.headerMediaUrl) {
-      const headerComp = template.components?.find((c) => c.type === 'HEADER');
+    // Header Text Variable or Media URL Mapping
+    const headerComp = template.components?.find((c) => c.type === 'HEADER');
+    if (headerComp?.format === 'TEXT') {
+      const hasHeaderVariables = /\{\{([a-zA-Z0-9_-]+)\}\}/.test(headerComp.text || '');
+      if (hasHeaderVariables && payload.headerText) {
+        components.push({
+          type: 'header',
+          parameters: [{ type: 'text', text: payload.headerText }]
+        });
+      }
+    } else if (payload.headerMediaUrl) {
       const format = (headerComp?.format || 'IMAGE').toLowerCase();
       components.push({
         type: 'header',
@@ -280,6 +291,54 @@ export class TemplateService {
             [format]: { link: payload.headerMediaUrl }
           }
         ]
+      });
+    }
+
+    // Carousel Template Cards Handling (for Playground tests)
+    const carouselComp = template.components?.find((c: any) => c.type === 'CAROUSEL');
+    if (carouselComp && Array.isArray((carouselComp as any).cards)) {
+      const fallbackCardImages = [
+        'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=800',
+        'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=800',
+        'https://images.unsplash.com/photo-1540420773420-3366772f4999?w=800'
+      ];
+      const cards = (carouselComp as any).cards.map((card: any, idx: number) => {
+        const cardComponents: any[] = [];
+        const cardHeader = card.components?.find((cc: any) => cc.type === 'HEADER');
+        if (cardHeader && ['IMAGE', 'VIDEO'].includes(cardHeader.format)) {
+          const format = cardHeader.format.toLowerCase();
+          const link = payload.carouselCardMediaUrls?.[idx] || fallbackCardImages[idx % fallbackCardImages.length];
+          cardComponents.push({
+            type: 'header',
+            parameters: [{ type: format, [format]: { link } }]
+          });
+        }
+        return {
+          card_index: idx,
+          components: cardComponents
+        };
+      });
+
+      components.push({
+        type: 'carousel',
+        cards
+      });
+    }
+
+    // Dynamic URL Button Mapping (e.g. https://domain.com/{{1}})
+    const buttonComp = template.components?.find((c: any) => c.type === 'BUTTONS');
+    if (buttonComp && Array.isArray((buttonComp as any).buttons)) {
+      (buttonComp as any).buttons.forEach((btn: any, idx: number) => {
+        if (btn.type === 'URL' && /\{\{([a-zA-Z0-9_-]+)\}\}/.test(btn.url || '')) {
+          if (payload.buttonUrlParam) {
+            components.push({
+              type: 'button',
+              sub_type: 'url',
+              index: idx,
+              parameters: [{ type: 'text', text: payload.buttonUrlParam }]
+            });
+          }
+        }
       });
     }
 
@@ -310,11 +369,31 @@ export class TemplateService {
       });
 
       const json = (await response.json()) as any;
+      const tenantId = tenantContext.getTenantId();
+      const headerComp = template.components?.find((c) => c.type === 'HEADER');
+      const headerType = (headerComp?.format as any) || 'NONE';
 
       if (json.messages && json.messages[0]?.id) {
+        const wamid = json.messages[0].id;
+        await MessageLogModel.create({
+          tenantId,
+          source: 'PLAYGROUND',
+          campaignTitle: 'Template Playground Test',
+          applicationId: app.appId,
+          templateName: payload.templateName,
+          recipientPhone: cleanPhone,
+          variables: payload.variables || {},
+          headerType,
+          headerContent: payload.headerMediaUrl,
+          wamid,
+          status: 'SENT',
+          retryCount: 0,
+          sentAt: new Date()
+        });
+
         return {
           success: true,
-          wamid: json.messages[0].id,
+          wamid,
           status: json.messages[0].message_status || 'accepted',
           recipient: cleanPhone,
           template: payload.templateName,
@@ -323,7 +402,23 @@ export class TemplateService {
       }
 
       if (json.error) {
-        throw new ValidationError(`Meta API Error (${json.error.code}): ${json.error.message}`);
+        const errMsg = `Meta API Error (${json.error.code}): ${json.error.message}`;
+        await MessageLogModel.create({
+          tenantId,
+          source: 'PLAYGROUND',
+          campaignTitle: 'Template Playground Test',
+          applicationId: app.appId,
+          templateName: payload.templateName,
+          recipientPhone: cleanPhone,
+          variables: payload.variables || {},
+          headerType,
+          headerContent: payload.headerMediaUrl,
+          status: 'FAILED',
+          failureReason: errMsg,
+          retryCount: 0,
+          failedAt: new Date()
+        });
+        throw new ValidationError(errMsg);
       }
 
       throw new ValidationError('Unexpected response received from Meta Cloud API.');

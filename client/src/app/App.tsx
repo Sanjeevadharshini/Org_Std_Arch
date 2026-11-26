@@ -9,6 +9,8 @@ import { ApplicationListPage } from '../modules/applications';
 import { MetaHealthPage } from '../modules/meta-health';
 import { UserListPage } from '../modules/users';
 import { TemplateHubPage } from '../modules/templates';
+import { BotStudioPage } from '../modules/bot-studio';
+import { BroadcastingPage } from '../modules/broadcasting';
 // Lazy load large Component Gallery to keep initial production bundle minimal
 const ComponentGalleryPage = lazy(() =>
   import('../modules/gallery').then((module) => ({ default: module.ComponentGalleryPage }))
@@ -179,6 +181,28 @@ export const AppContent: React.FC = () => {
           <ProtectedRoute>
             <MainLayout user={user} onLogout={handleLogout}>
               <TemplateHubPage />
+            </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path={ROUTES.DASHBOARD.BOT_STUDIO}
+        element={
+          <ProtectedRoute>
+            <MainLayout user={user} onLogout={handleLogout}>
+              <BotStudioPage />
+            </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path={ROUTES.DASHBOARD.BROADCASTING}
+        element={
+          <ProtectedRoute>
+            <MainLayout user={user} onLogout={handleLogout}>
+              <BroadcastingPage />
             </MainLayout>
           </ProtectedRoute>
         }

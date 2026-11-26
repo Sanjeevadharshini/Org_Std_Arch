@@ -46,6 +46,9 @@ export interface SendTemplateMessagePayload {
   language?: string;
   variables?: Record<string, string>;
   headerMediaUrl?: string;
+  headerText?: string;
+  carouselCardMediaUrls?: string[];
+  buttonUrlParam?: string;
 }
 
 export interface SendTemplateResponse {
