@@ -1,4 +1,13 @@
-export type UserRole = 'SUPER_ADMIN' | 'TENANT_ADMIN' | 'USER';
+import type { UserRestrictions } from './auth.types';
+
+export type UserRole =
+  | 'SUPER_ADMIN'
+  | 'TENANT_OWNER'
+  | 'TENANT_ADMIN'
+  | 'TENANT_TECH'
+  | 'TENANT_MARKETING';
+
+export type { UserRestrictions };
 
 export interface User {
   _id: string;
@@ -8,6 +17,7 @@ export interface User {
   lastName: string;
   role: UserRole;
   assignedApplications: string[];
+  restrictions?: UserRestrictions;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -20,6 +30,7 @@ export interface CreateUserPayload {
   lastName: string;
   role: UserRole;
   assignedApplications: string[];
+  restrictions?: UserRestrictions;
 }
 
 export interface UpdateUserPayload {
@@ -27,6 +38,7 @@ export interface UpdateUserPayload {
   lastName?: string;
   role?: UserRole;
   assignedApplications?: string[];
+  restrictions?: UserRestrictions;
   isActive?: boolean;
 }
 

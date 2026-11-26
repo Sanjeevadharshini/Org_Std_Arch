@@ -33,13 +33,18 @@ const userSchema = new Schema<UserDocument>(
     lastName: { type: String, required: true, trim: true },
     role: {
       type: String,
-      enum: ['SUPER_ADMIN', 'TENANT_ADMIN', 'USER'],
-      default: 'USER',
+      enum: ['SUPER_ADMIN', 'TENANT_OWNER', 'TENANT_ADMIN', 'TENANT_TECH', 'TENANT_MARKETING'],
+      default: 'TENANT_MARKETING',
       index: true
     },
     assignedApplications: {
       type: [String],
       default: []
+    },
+    restrictions: {
+      allowedApps: { type: [String], default: undefined },
+      allowedTabs: { type: [String], default: undefined },
+      dailySendLimit: { type: Number, min: 0 }
     },
     isActive: { type: Boolean, default: true, index: true },
     isDeleted: { type: Boolean, default: false, index: true },

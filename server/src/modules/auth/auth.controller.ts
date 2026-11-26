@@ -87,7 +87,7 @@ export class AuthController {
       if (!refreshToken) {
         res.status(401).json({
           success: false,
-          error: { code: 'UNAUTHORIZED', message: 'Refresh token not found in cookies or request body.' }
+          error: { code: 'UNAUTHORIZED', message: 'Your session has timed out. Please sign in again.' }
         });
         return;
       }
@@ -111,12 +111,29 @@ export class AuthController {
   public async logout(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const refreshToken = req.cookies?.refreshToken || req.body?.refreshToken;
-      await this.authService.logout(req.user?.userId, refreshToken);
+      await this.authService.logout(req.user?.userId, refreshToken, req.user?.dbName);
 
       res.clearCookie('accessToken', { path: '/' });
       res.clearCookie('refreshToken', { path: '/' });
 
       ResponseHelper.success(res, { message: 'Logged out successfully.' });
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  public async changePassword(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      if (!req.user) {
+        res.status(401).json({
+          success: false,
+          error: { code: 'UNAUTHORIZED', message: 'Authentication required.' }
+        });
+        return;
+      }
+
+      await this.authService.changeOwnPassword(req.user, req.body);
+      ResponseHelper.success(res, { message: 'Your password has been updated successfully.' });
     } catch (error) {
       next(error);
     }

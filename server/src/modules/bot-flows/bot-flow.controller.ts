@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { BotFlowService } from './bot-flow.service.js';
 import { ResponseHelper } from '../../utils/response.js';
+import { resolveAllowedAppIds } from '../../core/types/user.types.js';
 
 export class BotFlowController {
   constructor(private readonly flowService: BotFlowService = new BotFlowService()) {}
@@ -20,16 +21,7 @@ export class BotFlowController {
         isDraft
       } = req.query;
 
-      const isSuper = req.user?.role === 'SUPER_ADMIN';
-      let allowedAppIds: string[] | undefined;
-
-      if (!isSuper) {
-        if (req.user?.role === 'USER') {
-          allowedAppIds = req.user.assignedApplications || [];
-        } else if (req.user?.role === 'TENANT_ADMIN' && req.user.assignedApplications && req.user.assignedApplications.length > 0) {
-          allowedAppIds = req.user.assignedApplications;
-        }
-      }
+      const allowedAppIds = resolveAllowedAppIds(req.user);
 
       const result = await this.flowService.listBotFlows(
         {

@@ -1,9 +1,14 @@
 import React, { useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useTheme } from '../../context/ThemeContext';
-import { Sun, Moon, Menu, X, LogOut, KeyRound, Palette, Activity, MessageSquareCode, Send } from 'lucide-react';
+import { Sun, Moon, Menu, X, LogOut, Lock, Eye, EyeOff } from 'lucide-react';
 import Swal from 'sweetalert2';
-import { ROUTES } from '../../app/router/routePaths';
+import { toast } from 'sonner';
+import { ROLE_LABELS, type Role } from '../../constants/roles';
+import { getVisibleNavScreens } from '../../config/navigation.config';
+import { authService } from '../../services/auth.service';
+import { getErrorMessage, getApiFieldErrors } from '../../services/api';
+import { Button, Input, Modal } from '../../components/ui';
 import type { AuthUser } from '../../types/auth.types';
 
 interface NavbarProps {
@@ -14,7 +19,61 @@ interface NavbarProps {
 export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
   const { theme, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const isSuperAdmin = user?.role === 'SUPER_ADMIN';
+
+  // Self-service Change Password Modal state
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrentPass, setShowCurrentPass] = useState(false);
+  const [showNewPass, setShowNewPass] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordErrors, setPasswordErrors] = useState<Record<string, string>>({});
+
+  const desktopScreens = getVisibleNavScreens(user, 'desktop');
+  const mobileScreens = getVisibleNavScreens(user, 'mobile');
+  const roleLabel = user ? (ROLE_LABELS[user.role as Role] ?? user.role) : 'N/A';
+  const tenantDisplay = user?.tenantSlug ?? 'N/A';
+
+  const openChangePasswordModal = () => {
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowCurrentPass(false);
+    setShowNewPass(false);
+    setPasswordErrors({});
+    setIsPasswordModalOpen(true);
+  };
+
+  const handleChangeOwnPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const errs: Record<string, string> = {};
+    if (!currentPassword) errs.currentPassword = 'Current password is required.';
+    if (!newPassword) errs.newPassword = 'New password is required.';
+    else if (newPassword.length < 8) errs.newPassword = 'Password must be at least 8 characters.';
+    if (confirmPassword !== newPassword) errs.confirmPassword = 'Passwords do not match.';
+
+    if (Object.keys(errs).length > 0) {
+      setPasswordErrors(errs);
+      return;
+    }
+
+    try {
+      setSavingPassword(true);
+      setPasswordErrors({});
+      await authService.changePassword({ currentPassword, newPassword });
+      toast.success('Your password has been changed successfully.');
+      setIsPasswordModalOpen(false);
+    } catch (err: unknown) {
+      const apiErrs = getApiFieldErrors(err);
+      if (Object.keys(apiErrs).length > 0) {
+        setPasswordErrors(apiErrs);
+      }
+      toast.error('Failed to change password', { description: getErrorMessage(err) });
+    } finally {
+      setSavingPassword(false);
+    }
+  };
 
   const handleSignOutClick = async () => {
     const result = await Swal.fire({
@@ -46,68 +105,26 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
               <div className="navbar-title">TTM Message Hub</div>
               <div className="navbar-tenant">
                 <span>Tenant:</span>
-                <span className="navbar-tenant-pill">{user?.tenantId}</span>
+                <span className="navbar-tenant-pill">{tenantDisplay}</span>
               </div>
             </div>
           </div>
 
           {/* Desktop Navigation Links */}
           <nav className="navbar-nav desktop-actions">
-            <NavLink
-              to={ROUTES.DASHBOARD.APPLICATIONS}
-              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-            >
-              <KeyRound size={16} />
-              <span>Applications</span>
-            </NavLink>
-            {/* {canManageUsers && (
-              <NavLink
-                to={ROUTES.DASHBOARD.USERS}
-                className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-              >
-                <Users size={16} />
-                <span>Users</span>
-              </NavLink>
-            )} */}
-            <NavLink
-              to={ROUTES.DASHBOARD.TEMPLATES}
-              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-            >
-              <MessageSquareCode size={16} />
-              <span>Templates</span>
-            </NavLink>
-            {/* <NavLink
-              to={ROUTES.DASHBOARD.BOT_STUDIO}
-              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-            >
-              <Bot size={16} />
-              <span>Bot Studio</span>
-            </NavLink> */}
-            <NavLink
-              to={ROUTES.DASHBOARD.BROADCASTING}
-              className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-            >
-              <Send size={16} />
-              <span>Broadcasting</span>
-            </NavLink>
-            {isSuperAdmin && (
-              <>
+            {desktopScreens.map((screen) => {
+              const Icon = screen.icon;
+              return (
                 <NavLink
-                  to={ROUTES.DASHBOARD.META_HEALTH}
+                  key={screen.key}
+                  to={screen.path}
                   className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
                 >
-                  <Activity size={16} />
-                  <span>Account Health</span>
+                  <Icon size={16} />
+                  <span>{screen.label}</span>
                 </NavLink>
-                {/* <NavLink
-                  to={ROUTES.DASHBOARD.GALLERY}
-                  className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
-                >
-                  <Palette size={16} />
-                  <span>UI Gallery</span>
-                </NavLink> */}
-              </>
-            )}
+              );
+            })}
           </nav>
         </div>
 
@@ -122,10 +139,20 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
             {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
           </button>
 
+          {/* Change own password */}
+          <button
+            type="button"
+            onClick={openChangePasswordModal}
+            title="Change My Password"
+            className="btn-icon"
+          >
+            <Lock size={17} />
+          </button>
+
           {/* User profile pill */}
           <div className="navbar-user">
             <div className="navbar-email">{user?.email}</div>
-            <span className="navbar-role">{user?.role}</span>
+            <span className="navbar-role">{roleLabel}</span>
           </div>
 
           {/* Sign Out */}
@@ -183,10 +210,10 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
                     {user?.email}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
-                    <span className="navbar-role">{user?.role}</span>
+                    <span className="navbar-role">{roleLabel}</span>
                   </div>
                   <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
-                    Tenant: <span className="navbar-tenant-pill">{user?.tenantId}</span>
+                    Tenant: <span className="navbar-tenant-pill">{tenantDisplay}</span>
                   </div>
                 </div>
               </div>
@@ -194,68 +221,20 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
               {/* Navigation links */}
               <nav className="side-drawer-nav">
                 <div className="side-drawer-section-title">Navigation</div>
-                <NavLink
-                  to={ROUTES.DASHBOARD.APPLICATIONS}
-                  className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}
-                  onClick={() => setMobileMenuOpen(false)}
-                >
-                  <KeyRound size={18} />
-                  <span>Applications & Webhooks</span>
-                </NavLink>
-                {/* {canManageUsers && (
-                  <NavLink
-                    to={ROUTES.DASHBOARD.USERS}
-                    className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}
-                    onClick={() => setMobileMenuOpen(false)}
-                  >
-                    <Users size={18} />
-                    <span>Team & Users</span>
-                  </NavLink>
-                )} */}
-                <NavLink
-                  to={ROUTES.DASHBOARD.TEMPLATES}
-                  className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}
-                  onClick={() => setMobileMenuOpen(false)}
-                >
-                  <MessageSquareCode size={18} />
-                  <span>Templates & Live Testing</span>
-                </NavLink>
-                {/* <NavLink
-                  to={ROUTES.DASHBOARD.BOT_STUDIO}
-                  className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}
-                  onClick={() => setMobileMenuOpen(false)}
-                >
-                  <Bot size={18} />
-                  <span>Bot Studio & Packs</span>
-                </NavLink> */}
-                <NavLink
-                  to={ROUTES.DASHBOARD.BROADCASTING}
-                  className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}
-                  onClick={() => setMobileMenuOpen(false)}
-                >
-                  <Send size={18} />
-                  <span>Broadcasting & Bulk</span>
-                </NavLink>
-                {isSuperAdmin && (
-                  <>
+                {mobileScreens.map((screen) => {
+                  const Icon = screen.icon;
+                  return (
                     <NavLink
-                      to={ROUTES.DASHBOARD.META_HEALTH}
+                      key={screen.key}
+                      to={screen.path}
                       className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}
                       onClick={() => setMobileMenuOpen(false)}
                     >
-                      <Activity size={18} />
-                      <span>Meta Account Health</span>
+                      <Icon size={18} />
+                      <span>{screen.mobileLabel}</span>
                     </NavLink>
-                    <NavLink
-                      to={ROUTES.DASHBOARD.GALLERY}
-                      className={({ isActive }) => `side-drawer-link ${isActive ? 'active' : ''}`}
-                      onClick={() => setMobileMenuOpen(false)}
-                    >
-                      <Palette size={18} />
-                      <span>UI Gallery (Components)</span>
-                    </NavLink>
-                  </>
-                )}
+                  );
+                })}
               </nav>
             </div>
 
@@ -268,6 +247,19 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
               >
                 {theme === 'light' ? <Moon size={18} /> : <Sun size={18} />}
                 <span>Toggle {theme === 'light' ? 'Dark' : 'Light'} Mode</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  openChangePasswordModal();
+                }}
+                className="side-drawer-link"
+                style={{ marginBottom: '6px' }}
+              >
+                <Lock size={18} />
+                <span>Change Password</span>
               </button>
 
               <button
@@ -285,6 +277,89 @@ export const Navbar: React.FC<NavbarProps> = ({ user, onLogout }) => {
           </aside>
         </>
       )}
+
+      {/* Self-Service Change Password Modal */}
+      <Modal
+        isOpen={isPasswordModalOpen}
+        onClose={() => setIsPasswordModalOpen(false)}
+        title="Change My Password"
+        size="sm"
+      >
+        <form onSubmit={handleChangeOwnPassword} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <Input
+            label="Current Password"
+            type={showCurrentPass ? 'text' : 'password'}
+            value={currentPassword}
+            onChange={(e) => {
+              setCurrentPassword(e.target.value);
+              if (passwordErrors.currentPassword) setPasswordErrors((p) => ({ ...p, currentPassword: '' }));
+            }}
+            error={passwordErrors.currentPassword || undefined}
+            placeholder="Enter current password"
+            required
+            rightElement={
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={() => setShowCurrentPass((p) => !p)}
+                className="input-eye-btn"
+              >
+                {showCurrentPass ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            }
+          />
+
+          <Input
+            label="New Password"
+            type={showNewPass ? 'text' : 'password'}
+            value={newPassword}
+            onChange={(e) => {
+              setNewPassword(e.target.value);
+              if (passwordErrors.newPassword) setPasswordErrors((p) => ({ ...p, newPassword: '' }));
+            }}
+            error={passwordErrors.newPassword || undefined}
+            placeholder="Minimum 8 characters"
+            required
+            rightElement={
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={() => setShowNewPass((p) => !p)}
+                className="input-eye-btn"
+              >
+                {showNewPass ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            }
+          />
+
+          <Input
+            label="Confirm New Password"
+            type={showNewPass ? 'text' : 'password'}
+            value={confirmPassword}
+            onChange={(e) => {
+              setConfirmPassword(e.target.value);
+              if (passwordErrors.confirmPassword) setPasswordErrors((p) => ({ ...p, confirmPassword: '' }));
+            }}
+            error={passwordErrors.confirmPassword || undefined}
+            placeholder="Re-enter new password"
+            required
+          />
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setIsPasswordModalOpen(false)}
+              disabled={savingPassword}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" loading={savingPassword}>
+              Update Password
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </>
   );
 };

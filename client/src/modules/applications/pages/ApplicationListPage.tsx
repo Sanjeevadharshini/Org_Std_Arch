@@ -49,7 +49,8 @@ import { EmptyState, PageHeader } from '../../../components/common';
 
 export const ApplicationListPage: React.FC = () => {
   const currentUser = authService.getCurrentUser();
-  const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
+  const canManageApps =
+    currentUser?.role === 'SUPER_ADMIN' || currentUser?.role === 'TENANT_OWNER';
 
   const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
@@ -552,7 +553,7 @@ export const ApplicationListPage: React.FC = () => {
         title="Applications & Webhook Hub"
         description="Provision live developer API keys, register external services, and verify real-time webhook endpoints."
         actions={
-          isSuperAdmin ? (
+          canManageApps ? (
             <Button
               variant="outline"
               onClick={onOpenAdd}
@@ -711,8 +712,8 @@ export const ApplicationListPage: React.FC = () => {
           <EmptyState
             title={isFiltering ? 'No Matching Applications Found' : 'No applications registered yet'}
             description={getEmptyStateDescription()}
-            actionText={isFiltering ? 'Clear Filters' : isSuperAdmin ? 'Register Application' : undefined}
-            onAction={isFiltering ? handleResetFilters : isSuperAdmin ? onOpenAdd : undefined}
+            actionText={isFiltering ? 'Clear Filters' : canManageApps ? 'Register Application' : undefined}
+            onAction={isFiltering ? handleResetFilters : canManageApps ? onOpenAdd : undefined}
             actionVariant={isFiltering ? 'outline' : 'primary'}
             icon={
               isFiltering ? (
@@ -898,7 +899,7 @@ export const ApplicationListPage: React.FC = () => {
                       </td>
 
                       <td>
-                        {isSuperAdmin ? (
+                        {canManageApps ? (
                           <button
                             type="button"
                             onClick={() => handleToggleAppStatus(app)}
@@ -947,7 +948,7 @@ export const ApplicationListPage: React.FC = () => {
                             {isPinging ? 'Pinging...' : 'Ping Test'}
                           </Button>
 
-                          {isSuperAdmin ? (
+                          {canManageApps ? (
                             <>
                               <button
                                 className="btn-icon"

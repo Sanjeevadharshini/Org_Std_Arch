@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { BroadcastService } from './broadcast.service.js';
 import { ResponseHelper } from '../../utils/response.js';
 import { tenantContext } from '../../core/database/tenant-context.js';
-import { AuthUserPayload } from '../../core/types/user.types.js';
+import { AuthUserPayload, resolveAllowedAppIds } from '../../core/types/user.types.js';
 
 export class BroadcastController {
   private readonly service = new BroadcastService();
@@ -10,10 +10,14 @@ export class BroadcastController {
   public async dispatch(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const user = req.user as AuthUserPayload | undefined;
-      const isSuper = user?.role === 'SUPER_ADMIN';
-      const allowedPool = isSuper ? undefined : user?.assignedApplications;
+      const allowedPool = resolveAllowedAppIds(user);
+      const dailySendLimit =
+        user?.role === 'TENANT_MARKETING' ? user.restrictions?.dailySendLimit : undefined;
 
-      const result = await this.service.dispatchBroadcast(req.body, allowedPool);
+      const result = await this.service.dispatchBroadcast(req.body, allowedPool, {
+        senderUserId: user?.userId,
+        dailySendLimit
+      });
       ResponseHelper.created(res, result);
     } catch (error) {
       next(error);

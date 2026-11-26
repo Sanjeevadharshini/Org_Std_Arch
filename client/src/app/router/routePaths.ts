@@ -7,6 +7,7 @@ export const ROUTES = {
     LOGIN: '/login'
   },
   DASHBOARD: {
+    WORKSPACE: '/workspace',
     OVERVIEW: '/overview',
     APPLICATIONS: '/applications',
     USERS: '/users',
@@ -14,6 +15,8 @@ export const ROUTES = {
     TEMPLATES: '/templates',
     BOT_STUDIO: '/bot-studio',
     BROADCASTING: '/broadcasting',
+    MESSAGES: '/messages',
+    REPORTS: '/reports',
     GALLERY: '/ui-gallery'
   }
 } as const;

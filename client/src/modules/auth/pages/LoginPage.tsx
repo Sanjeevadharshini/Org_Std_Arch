@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Eye, EyeOff, AlertCircle } from 'lucide-react';
+import { toast } from 'sonner';
 import { authService } from '../../../services/auth.service';
 import { getErrorMessage } from '../../../services/api';
 import { isValidEmail } from '../../../utils';
@@ -19,6 +20,16 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const [error, setError] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const sessionExpired = sessionStorage.getItem('triune_session_expired');
+    if (sessionExpired) {
+      sessionStorage.removeItem('triune_session_expired');
+      const message = 'Your session has timed out. Please sign in again.';
+      setError(message);
+      toast.info(message);
+    }
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -164,7 +175,27 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
         >
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
             <strong style={{ color: 'var(--text-primary)' }}>🛡️ Master Seed Account:</strong>
-            <span style={{ fontSize: '11px', color: 'var(--primary)', fontWeight: 600 }}>Super Admin</span>
+            <button
+              type="button"
+              onClick={() => {
+                setEmail('superadmin@triune.com');
+                setPassword('Admin@123');
+                setEmailError(null);
+                setPasswordError(null);
+                setError(null);
+              }}
+              style={{
+                fontSize: '11px',
+                color: 'var(--primary)',
+                fontWeight: 600,
+                background: 'none',
+                border: 'none',
+                cursor: 'pointer',
+                padding: 0
+              }}
+            >
+              Fill Super Admin
+            </button>
           </div>
           <div>
             Email: <code style={{ color: 'var(--text-primary)', fontWeight: 600 }}>superadmin@triune.com</code>
@@ -172,8 +203,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           <div style={{ marginTop: '2px' }}>
             Password: <code>Admin@123</code>
           </div>
-          <div style={{ marginTop: '2px' }}>
-            Role: <code>SUPER_ADMIN (Project Owner)</code>
+          <div style={{ marginTop: '4px', fontSize: '11px' }}>
+            Tenant owners & team members sign in directly with their assigned email — their dedicated workspace DB resolves automatically.
           </div>
         </div>
       </div>

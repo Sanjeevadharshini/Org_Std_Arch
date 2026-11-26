@@ -1,5 +1,6 @@
 import { Model, Document, FilterQuery, UpdateQuery, ClientSession } from 'mongoose';
 import { tenantContext } from './tenant-context.js';
+import { getScopedModel } from './tenant-db.manager.js';
 
 export interface BaseTenantDocument extends Document {
   tenantId: string;
@@ -29,6 +30,14 @@ export interface QueryOptions {
 export abstract class BaseTenantRepository<T extends BaseTenantDocument> {
   constructor(protected readonly model: Model<T>) {}
 
+  /**
+   * Resolves the active Mongoose Model scoped to the request's dedicated
+   * tenant database (when present in AsyncLocalStorage context).
+   */
+  protected get activeModel(): Model<T> {
+    return getScopedModel<T>(this.model, tenantContext.getDbName());
+  }
+
   protected getTenantId(): string {
     return tenantContext.getTenantId();
   }
@@ -40,8 +49,9 @@ export abstract class BaseTenantRepository<T extends BaseTenantDocument> {
   public async create(data: Partial<T>, options?: { session?: ClientSession }): Promise<T> {
     const tenantId = this.getTenantId();
     const userId = this.getUserId();
+    const scopedModel = this.activeModel;
 
-    const record = new this.model({
+    const record = new scopedModel({
       ...data,
       tenantId,
       createdBy: userId,
@@ -54,7 +64,7 @@ export abstract class BaseTenantRepository<T extends BaseTenantDocument> {
   public async findById(id: string, options?: { session?: ClientSession }): Promise<T | null> {
     const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
-    const query = this.model.findOne({
+    const query = this.activeModel.findOne({
       _id: id,
       ...(isSuper ? {} : { tenantId }),
       isDeleted: { $ne: true }
@@ -69,7 +79,7 @@ export abstract class BaseTenantRepository<T extends BaseTenantDocument> {
   public async findOne(filter: FilterQuery<T>): Promise<T | null> {
     const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
-    return this.model.findOne({
+    return this.activeModel.findOne({
       ...filter,
       ...(isSuper ? {} : { tenantId }),
       isDeleted: { $ne: true }
@@ -93,9 +103,10 @@ export abstract class BaseTenantRepository<T extends BaseTenantDocument> {
       isDeleted: { $ne: true }
     } as FilterQuery<T>;
 
+    const scopedModel = this.activeModel;
     const [items, total] = await Promise.all([
-      this.model.find(scopedFilter).sort(sort).skip(skip).limit(limit).exec(),
-      this.model.countDocuments(scopedFilter).exec()
+      scopedModel.find(scopedFilter).sort(sort).skip(skip).limit(limit).exec(),
+      scopedModel.countDocuments(scopedFilter).exec()
     ]);
 
     return {
@@ -116,7 +127,7 @@ export abstract class BaseTenantRepository<T extends BaseTenantDocument> {
     const tenantId = this.getTenantId();
     const userId = this.getUserId();
 
-    const query = this.model.findOneAndUpdate(
+    const query = this.activeModel.findOneAndUpdate(
       {
         _id: id,
         ...(isSuper ? {} : { tenantId }),
@@ -144,7 +155,7 @@ export abstract class BaseTenantRepository<T extends BaseTenantDocument> {
     const tenantId = this.getTenantId();
     const userId = deletedBy ?? this.getUserId();
 
-    const query = this.model.findOneAndUpdate(
+    const query = this.activeModel.findOneAndUpdate(
       {
         _id: id,
         ...(isSuper ? {} : { tenantId }),
@@ -167,7 +178,7 @@ export abstract class BaseTenantRepository<T extends BaseTenantDocument> {
   public async hardDeleteById(id: string): Promise<boolean> {
     const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
-    const result = await this.model.deleteOne({
+    const result = await this.activeModel.deleteOne({
       _id: id,
       ...(isSuper ? {} : { tenantId })
     } as FilterQuery<T>).exec();
@@ -177,7 +188,7 @@ export abstract class BaseTenantRepository<T extends BaseTenantDocument> {
   public async count(filter: FilterQuery<T> = {}): Promise<number> {
     const isSuper = tenantContext.isSuperAdmin();
     const tenantId = this.getTenantId();
-    return this.model.countDocuments({
+    return this.activeModel.countDocuments({
       ...filter,
       ...(isSuper ? {} : { tenantId }),
       isDeleted: { $ne: true }

@@ -43,6 +43,7 @@ export interface IMessageLog {
   _id?: string;
   tenantId: string;
   source?: DispatchSource;
+  sentByUserId?: string;
   campaignId?: string;
   campaignTitle?: string;
   applicationId: string;

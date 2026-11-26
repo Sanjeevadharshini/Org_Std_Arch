@@ -53,6 +53,7 @@ const messageLogSchema = new Schema<MessageLogDocument>(
   {
     tenantId: { type: String, required: true, index: true },
     source: { type: String, default: 'BROADCAST', index: true },
+    sentByUserId: { type: String, trim: true, index: true },
     campaignId: { type: String, trim: true, index: true },
     campaignTitle: { type: String, trim: true },
     applicationId: { type: String, required: true, index: true },

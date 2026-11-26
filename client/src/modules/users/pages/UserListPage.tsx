@@ -16,7 +16,8 @@ import {
   EyeOff,
   AlertCircle,
   Ban,
-  FilterX
+  FilterX,
+  KeyRound
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Swal from 'sweetalert2';
@@ -24,24 +25,236 @@ import Swal from 'sweetalert2';
 import { userService } from '../../../services/user.service';
 import { applicationService } from '../../../services/application.service';
 import { authService } from '../../../services/auth.service';
+import { tenantService } from '../../../services/tenant.service';
 import { getErrorMessage, getApiFieldErrors } from '../../../services/api';
 import type { User, UserRole, CreateUserPayload, UpdateUserPayload } from '../../../types/user.types';
+import type { Tenant } from '../../../types/tenant.types';
 import type { Application } from '../../../types/application.types';
 import { useDisclosure } from '../../../hooks';
-import { Button, Input, Dropdown, Badge, Skeleton, Modal, Pagination } from '../../../components/ui';
+import { Button, Input, Dropdown, Badge, Skeleton, Modal, Pagination, Tabs, type TabItem } from '../../../components/ui';
 import { StatCard } from '../../../components/data-display';
 import { PageHeader, EmptyState } from '../../../components/common';
+import { ROLE_LABELS, type Role } from '../../../constants/roles';
+import {
+  canAccessScreenTab,
+  getDefaultHomeRouteForUser,
+  getMarketingRestrictableScreens,
+  getVisibleScreenTabs,
+  isScreenEnabled
+} from '../../../config/navigation.config';
+import { TenantsTabView } from '../components/TenantsTabView';
+import { ResetPasswordModal } from '../components/ResetPasswordModal';
+
+interface RoleMeta {
+  value: UserRole;
+  title: string;
+  subtitle: string;
+  emoji: string;
+  badgeVariant: 'primary' | 'warning' | 'info' | 'success' | 'neutral';
+}
+
+const ROLE_META: RoleMeta[] = [
+  { value: 'SUPER_ADMIN', title: 'Platform Super Admin', subtitle: 'All DBs Owner', emoji: '🛡️', badgeVariant: 'primary' },
+  { value: 'TENANT_OWNER', title: 'Tenant Owner', subtitle: 'Dedicated DB Owner', emoji: '👑', badgeVariant: 'warning' },
+  { value: 'TENANT_ADMIN', title: 'Tenant Admin', subtitle: 'Ops & Team Admin', emoji: '🏢', badgeVariant: 'info' },
+  { value: 'TENANT_TECH', title: 'Tenant Developer', subtitle: 'API, Templates & Bot', emoji: '💻', badgeVariant: 'success' },
+  { value: 'TENANT_MARKETING', title: 'Tenant Marketing', subtitle: 'Restricted Campaigns', emoji: '📣', badgeVariant: 'neutral' }
+];
+
+const DEFAULT_MARKETING_TABS = ['templates', 'broadcasting'];
+const APPS_SCREEN_ENABLED = isScreenEnabled('applications');
+
+interface MarketingRestrictionsPanelProps {
+  allowedTabs: string[];
+  onChangeTabs: (tabs: string[]) => void;
+  dailySendLimit: string;
+  onChangeDailyLimit: (val: string) => void;
+}
+
+const MarketingRestrictionsPanel: React.FC<MarketingRestrictionsPanelProps> = ({
+  allowedTabs,
+  onChangeTabs,
+  dailySendLimit,
+  onChangeDailyLimit
+}) => {
+  const marketingTabOptions = getMarketingRestrictableScreens();
+
+  const toggleTab = (tabKey: string) => {
+    if (allowedTabs.includes(tabKey)) {
+      onChangeTabs(allowedTabs.filter((t) => t !== tabKey));
+    } else {
+      onChangeTabs([...allowedTabs, tabKey]);
+    }
+  };
+
+  return (
+    <div
+      style={{
+        padding: '14px 16px',
+        backgroundColor: 'var(--table-header-bg)',
+        borderRadius: '8px',
+        border: '1px solid var(--border)',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '12px'
+      }}
+    >
+      <div>
+        <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>
+          Marketing Restrictions & Send Quota
+        </span>
+        <p style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+          Control which navigation screens this Marketing user can open and cap their daily message dispatch volume.
+        </p>
+      </div>
+
+      <div>
+        <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
+          Allowed Navigation Tabs
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: '8px' }}>
+          {marketingTabOptions.map((tab) => {
+            const checked = allowedTabs.includes(tab.key);
+            return (
+              <div
+                key={tab.key}
+                onClick={() => toggleTab(tab.key)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  padding: '8px 10px',
+                  backgroundColor: 'var(--bg-surface)',
+                  border: `1px solid ${checked ? 'var(--primary)' : 'var(--border)'}`,
+                  borderRadius: '6px',
+                  cursor: 'pointer'
+                }}
+              >
+                <div
+                  style={{
+                    width: '16px',
+                    height: '16px',
+                    borderRadius: '4px',
+                    border: `2px solid ${checked ? 'var(--primary)' : 'var(--border)'}`,
+                    backgroundColor: checked ? 'var(--primary)' : 'transparent',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: 'var(--bg-surface)',
+                    flexShrink: 0
+                  }}
+                >
+                  {checked && <Check size={11} strokeWidth={3} />}
+                </div>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                    {tab.mobileLabel}
+                    {!tab.enabled && (
+                      <span style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 500 }}> (Soon)</span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>{tab.description}</div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <Input
+        label="Daily Send Limit (Messages / Day)"
+        type="number"
+        min={0}
+        value={dailySendLimit}
+        onChange={(e) => onChangeDailyLimit(e.target.value)}
+        placeholder="e.g. 500 (Leave blank or 0 for Unlimited)"
+        helperText="Maximum messages this user can dispatch per day across assigned apps."
+      />
+    </div>
+  );
+};
+
+const getRoleMeta = (role: string): RoleMeta => {
+  const matched = ROLE_META.find((r) => r.value === role);
+  if (matched) return matched;
+  return {
+    value: role as UserRole,
+    title: ROLE_LABELS[role as Role] ?? role,
+    subtitle: 'Custom Role',
+    emoji: '👤',
+    badgeVariant: 'neutral'
+  };
+};
 
 export const UserListPage: React.FC = () => {
   const currentUser = authService.getCurrentUser();
   const isSuperAdmin = currentUser?.role === 'SUPER_ADMIN';
+  const isTenantOwner = currentUser?.role === 'TENANT_OWNER';
+  const canManageUsers =
+    currentUser?.role === 'SUPER_ADMIN' ||
+    currentUser?.role === 'TENANT_OWNER' ||
+    currentUser?.role === 'TENANT_ADMIN';
 
-  // Strict User Role Guard: Users cannot access User Management
-  if (currentUser?.role === 'USER') {
-    return <Navigate to="/applications" replace />;
-  }
+  const visibleScreenTabs = useMemo(
+    () => getVisibleScreenTabs('users', currentUser),
+    [currentUser?.role]
+  );
+
+  const [activeTab, setActiveTab] = useState<'TENANTS' | 'USERS'>('USERS');
+  const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [selectedTenantId, setSelectedTenantId] = useState<string | null>(() =>
+    isSuperAdmin ? localStorage.getItem('triune_active_tenant_id') : null
+  );
+  const [resetTargetUser, setResetTargetUser] = useState<User | null>(null);
+  const [statsLoaded, setStatsLoaded] = useState(false);
+
+  const manageableRoles: UserRole[] = useMemo(() => {
+    if (isSuperAdmin) {
+      return selectedTenantId
+        ? ['TENANT_OWNER', 'TENANT_ADMIN', 'TENANT_TECH', 'TENANT_MARKETING']
+        : ['SUPER_ADMIN'];
+    }
+    if (isTenantOwner) {
+      return ['TENANT_ADMIN', 'TENANT_TECH', 'TENANT_MARKETING'];
+    }
+    return ['TENANT_TECH', 'TENANT_MARKETING'];
+  }, [isSuperAdmin, isTenantOwner, selectedTenantId]);
+
+  const activeTenant = useMemo(
+    () => (selectedTenantId ? tenants.find((t) => t._id === selectedTenantId) || null : null),
+    [tenants, selectedTenantId]
+  );
+
+  const fetchTenants = useCallback(async () => {
+    if (!isSuperAdmin) return;
+    try {
+      const res = await tenantService.getTenants({ limit: 100 });
+      setTenants(res.items);
+      // Clear stale selectedTenantId if tenant no longer exists
+      const storedId = localStorage.getItem('triune_active_tenant_id');
+      if (storedId && !res.items.some((t) => t._id === storedId)) {
+        localStorage.removeItem('triune_active_tenant_id');
+        setSelectedTenantId(null);
+      }
+    } catch {
+      // Non-blocking
+    }
+  }, [isSuperAdmin]);
+
+  useEffect(() => {
+    fetchTenants();
+  }, [fetchTenants]);
 
   const [users, setUsers] = useState<User[]>([]);
+  const [userStats, setUserStats] = useState({
+    total: 0,
+    active: 0,
+    inactive: 0,
+    superAdmins: 0,
+    ownersAndAdmins: 0,
+    techUsers: 0,
+    marketingUsers: 0
+  });
   const [applications, setApplications] = useState<Application[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -65,8 +278,10 @@ export const UserListPage: React.FC = () => {
   const [addEmail, setAddEmail] = useState('');
   const [addPassword, setAddPassword] = useState('');
   const [showAddPassword, setShowAddPassword] = useState(false);
-  const [addRole, setAddRole] = useState<UserRole>('USER');
+  const [addRole, setAddRole] = useState<UserRole>('TENANT_MARKETING');
   const [addAssignedApps, setAddAssignedApps] = useState<string[]>([]);
+  const [addAllowedTabs, setAddAllowedTabs] = useState<string[]>(DEFAULT_MARKETING_TABS);
+  const [addDailyLimit, setAddDailyLimit] = useState('500');
   const [savingUser, setSavingUser] = useState(false);
   const [addErrors, setAddErrors] = useState<Record<string, string>>({});
 
@@ -75,16 +290,22 @@ export const UserListPage: React.FC = () => {
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [editFirstName, setEditFirstName] = useState('');
   const [editLastName, setEditLastName] = useState('');
-  const [editRole, setEditRole] = useState<UserRole>('USER');
+  const [editRole, setEditRole] = useState<UserRole>('TENANT_MARKETING');
   const [editAssignedApps, setEditAssignedApps] = useState<string[]>([]);
+  const [editAllowedTabs, setEditAllowedTabs] = useState<string[]>(DEFAULT_MARKETING_TABS);
+  const [editDailyLimit, setEditDailyLimit] = useState('500');
   const [editIsActive, setEditIsActive] = useState(true);
   const [updatingUser, setUpdatingUser] = useState(false);
   const [editErrors, setEditErrors] = useState<Record<string, string>>({});
 
 
 
-  // Load Registered Applications for Multi-Select Assignment
+  // Load Registered Applications for Multi-Select Assignment (only when Applications module is enabled)
   const fetchApplicationsList = useCallback(async () => {
+    if (!APPS_SCREEN_ENABLED) {
+      setApplications([]);
+      return;
+    }
     try {
       const data = await applicationService.getApplications({ limit: 100 });
       setApplications(data.applications);
@@ -95,7 +316,7 @@ export const UserListPage: React.FC = () => {
 
   useEffect(() => {
     fetchApplicationsList();
-  }, [fetchApplicationsList]);
+  }, [fetchApplicationsList, selectedTenantId]);
 
   // Active applications subset
   const activeApplications = applications.filter((a) => a.isActive);
@@ -116,10 +337,19 @@ export const UserListPage: React.FC = () => {
       if (statusFilter === 'active') params.isActive = true;
       if (statusFilter === 'inactive') params.isActive = false;
 
-      const res = await userService.getUsers(params);
+      const [res, stats] = await Promise.all([
+        userService.getUsers(params),
+        userService.getUserStats().catch(() => null)
+      ]);
       setUsers(res.items);
       setTotalPages(res.totalPages);
       setTotalCount(res.total);
+      if (stats) {
+        setUserStats(stats);
+        setStatsLoaded(true);
+      } else {
+        setStatsLoaded(false);
+      }
     } catch (err: unknown) {
       if ((err as any)?.response?.status === 403) {
         window.dispatchEvent(new CustomEvent('auth:session-changed'));
@@ -135,7 +365,23 @@ export const UserListPage: React.FC = () => {
 
   useEffect(() => {
     fetchUsers();
-  }, [fetchUsers]);
+  }, [fetchUsers, selectedTenantId]);
+
+  const handleSelectTenant = (tenantId: string | null) => {
+    if (tenantId) {
+      localStorage.setItem('triune_active_tenant_id', tenantId);
+    } else {
+      localStorage.removeItem('triune_active_tenant_id');
+    }
+    setSelectedTenantId(tenantId);
+    setRoleFilter(null);
+    setPage(1);
+  };
+
+  const handleOpenUsersForTenant = (tenant: Tenant) => {
+    handleSelectTenant(tenant._id);
+    setActiveTab('USERS');
+  };
 
   // Search Triggers
   const handleTriggerSearch = () => {
@@ -156,9 +402,17 @@ export const UserListPage: React.FC = () => {
     setAddEmail('');
     setAddPassword('');
     setShowAddPassword(false);
-    setAddRole('USER');
+    const defaultRole: UserRole =
+      isSuperAdmin && !selectedTenantId
+        ? 'SUPER_ADMIN'
+        : isSuperAdmin || isTenantOwner
+        ? 'TENANT_ADMIN'
+        : 'TENANT_MARKETING';
+    setAddRole(defaultRole);
     // Default: assign the first available active app if one exists
     setAddAssignedApps(activeApplications.length > 0 ? [activeApplications[0].appId] : []);
+    setAddAllowedTabs(DEFAULT_MARKETING_TABS);
+    setAddDailyLimit('500');
     setAddErrors({});
     onOpenAdd();
   };
@@ -173,7 +427,7 @@ export const UserListPage: React.FC = () => {
     if (!addLastName.trim()) errors.lastName = 'Last name is required.';
     if (!addEmail.trim()) errors.email = 'Email address is required.';
     if (!addPassword) errors.password = 'Password is required.';
-    else if (addPassword.length < 6) errors.password = 'Password must be at least 6 characters.';
+    else if (addPassword.length < 8) errors.password = 'Password must be at least 8 characters.';
 
     if (Object.keys(errors).length > 0) {
       setAddErrors(errors);
@@ -184,6 +438,7 @@ export const UserListPage: React.FC = () => {
     const verifiedActiveApps = addAssignedApps.filter((id) =>
       activeApplications.some((a) => a.appId === id)
     );
+    const parsedLimit = Number(addDailyLimit);
 
     try {
       setSavingUser(true);
@@ -193,8 +448,17 @@ export const UserListPage: React.FC = () => {
         email: addEmail.trim().toLowerCase(),
         password: addPassword,
         role: addRole,
-        // Super Admins get all apps automatically; Tenant Admins & Users get selected active apps
-        assignedApplications: addRole === 'SUPER_ADMIN' ? [] : verifiedActiveApps
+        // Super Admins get all apps automatically; Tenant roles get selected active apps
+        assignedApplications: addRole === 'SUPER_ADMIN' ? [] : verifiedActiveApps,
+        ...(addRole === 'TENANT_MARKETING'
+          ? {
+              restrictions: {
+                allowedApps: verifiedActiveApps,
+                allowedTabs: addAllowedTabs,
+                ...(Number.isFinite(parsedLimit) && parsedLimit > 0 ? { dailySendLimit: parsedLimit } : {})
+              }
+            }
+          : {})
       };
 
       await userService.createUser(payload);
@@ -220,6 +484,16 @@ export const UserListPage: React.FC = () => {
     setEditLastName(user.lastName);
     setEditRole(user.role);
     setEditAssignedApps(user.assignedApplications || []);
+    setEditAllowedTabs(
+      Array.isArray(user.restrictions?.allowedTabs)
+        ? user.restrictions.allowedTabs
+        : DEFAULT_MARKETING_TABS
+    );
+    setEditDailyLimit(
+      user.restrictions?.dailySendLimit !== undefined && user.restrictions.dailySendLimit > 0
+        ? String(user.restrictions.dailySendLimit)
+        : ''
+    );
     setEditIsActive(user.isActive);
     setEditErrors({});
     onOpenEdit();
@@ -244,6 +518,7 @@ export const UserListPage: React.FC = () => {
     const verifiedActiveApps = editAssignedApps.filter((id) =>
       activeApplications.some((a) => a.appId === id)
     );
+    const parsedEditLimit = Number(editDailyLimit);
 
     try {
       setUpdatingUser(true);
@@ -252,7 +527,16 @@ export const UserListPage: React.FC = () => {
         lastName: editLastName.trim(),
         role: editRole,
         isActive: editIsActive,
-        assignedApplications: editRole === 'SUPER_ADMIN' ? [] : verifiedActiveApps
+        assignedApplications: editRole === 'SUPER_ADMIN' ? [] : verifiedActiveApps,
+        ...(editRole === 'TENANT_MARKETING'
+          ? {
+              restrictions: {
+                allowedApps: verifiedActiveApps,
+                allowedTabs: editAllowedTabs,
+                dailySendLimit: Number.isFinite(parsedEditLimit) && parsedEditLimit > 0 ? parsedEditLimit : 0
+              }
+            }
+          : {})
       };
 
       await userService.updateUser(editingUser._id, payload);
@@ -348,25 +632,32 @@ export const UserListPage: React.FC = () => {
     return found ? found.name : appId;
   };
 
-  // StatCard counts
-  const superAdminCount = users.filter((u) => u.role === 'SUPER_ADMIN').length;
-  const tenantAdminCount = users.filter((u) => u.role === 'TENANT_ADMIN').length;
-  const userCount = users.filter((u) => u.role === 'USER').length;
-  const activeCount = users.filter((u) => u.isActive).length;
+  // StatCard counts (Live DB Totals from /v1/users/stats)
+  const totalMembersStat = statsLoaded ? userStats.total : 'N/A';
+  const activeCount = statsLoaded ? userStats.active : 'N/A';
+  const superAdminCount = statsLoaded ? userStats.superAdmins : 'N/A';
+  const adminOrOwnerCount = statsLoaded ? userStats.ownersAndAdmins : 'N/A';
+  const memberCount = statsLoaded ? userStats.techUsers + userStats.marketingUsers : 'N/A';
+
+  const screenTabItems: TabItem<'TENANTS' | 'USERS'>[] = useMemo(
+    () =>
+      visibleScreenTabs.map((t) => ({
+        key: t.key as 'TENANTS' | 'USERS',
+        label: t.label,
+        icon: t.icon,
+        badgeCount: t.key === 'TENANTS' ? tenants.length : undefined
+      })),
+    [visibleScreenTabs, tenants.length]
+  );
 
   // Filter Dropdown Options (Scoped by Role, without redundant "All" items)
   const roleOptions = useMemo(
     () =>
-      isSuperAdmin
-        ? [
-            { label: 'Super Admin', value: 'SUPER_ADMIN' },
-            { label: 'Tenant Admin', value: 'TENANT_ADMIN' },
-            { label: 'User', value: 'USER' }
-          ]
-        : [
-            { label: 'User', value: 'USER' }
-          ],
-    [isSuperAdmin]
+      ROLE_META.filter((r) => manageableRoles.includes(r.value)).map((r) => ({
+        label: ROLE_LABELS[r.value as Role] ?? r.title,
+        value: r.value
+      })),
+    [manageableRoles]
   );
 
   const statusOptions = useMemo(
@@ -383,13 +674,7 @@ export const UserListPage: React.FC = () => {
   const getEmptyStateDescription = () => {
     const parts: string[] = [];
     if (roleFilter) {
-      const roleName =
-        roleFilter === 'SUPER_ADMIN'
-          ? 'Super Admin'
-          : roleFilter === 'TENANT_ADMIN'
-          ? 'Tenant Admin'
-          : 'User';
-      parts.push(`role "${roleName}"`);
+      parts.push(`role "${getRoleMeta(roleFilter).title}"`);
     }
     if (statusFilter) {
       const statusLabel = statusFilter === 'active' ? 'Active' : 'Inactive';
@@ -413,22 +698,99 @@ export const UserListPage: React.FC = () => {
     setPage(1);
   };
 
+  // Strict User Role Guard: Only Platform Super Admin, Tenant Owner & Tenant Admin can access User Management
+  if (!canManageUsers) {
+    return <Navigate to={getDefaultHomeRouteForUser(currentUser)} replace />;
+  }
+
   return (
     <div className="page-container" style={{ maxWidth: '1440px' }}>
       {/* Header */}
       <PageHeader
-        title={isSuperAdmin ? 'Global Team & User Management' : 'Team Member Management'}
+        title={isSuperAdmin ? 'Tenants & Team Management' : 'Team Member Management'}
         description={
           isSuperAdmin
-            ? 'Provision team members across all 3 roles (Super Admin, Tenant Admin, User) and manage global application permissions.'
-            : 'Provision application users for your company and assign active application access.'
+            ? activeTab === 'TENANTS'
+              ? 'Register and manage company workspaces, unique keywords, status, and Meta Cloud API credentials.'
+              : activeTenant
+              ? `Managing users inside workspace "${activeTenant.name}" (${activeTenant.keyword}).`
+              : 'Manage platform Super Admins or pick a tenant workspace below to manage its team.'
+            : 'Provision team members for your workspace, reset passwords, and configure Marketing tab & send limits.'
         }
         actions={
-          <Button variant="primary" onClick={handleOpenAddModal} icon={<Plus size={16} />}>
-            Add Team Member
-          </Button>
+          (!isSuperAdmin || activeTab === 'USERS') ? (
+            <Button variant="primary" onClick={handleOpenAddModal} icon={<Plus size={16} />}>
+              Add Team Member
+            </Button>
+          ) : undefined
         }
       />
+
+      {/* Global Sub-Tab Navigation governed by navigation.config.ts */}
+      <Tabs
+        items={screenTabItems}
+        activeKey={activeTab}
+        onChange={setActiveTab}
+        hideIfSingle
+      />
+
+      {canAccessScreenTab('users', 'TENANTS', currentUser) && activeTab === 'TENANTS' ? (
+        <TenantsTabView
+          onOpenUsersForTenant={handleOpenUsersForTenant}
+          onTenantsChanged={fetchTenants}
+        />
+      ) : (
+        <>
+          {/* Super Admin Tenant Workspace Selector */}
+          {isSuperAdmin && (
+            <div
+              style={{
+                padding: '14px 16px',
+                marginBottom: '16px',
+                backgroundColor: 'var(--bg-surface)',
+                border: '1px solid var(--border)',
+                borderRadius: '10px',
+                boxShadow: 'var(--card-shadow)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '16px',
+                flexWrap: 'wrap',
+                position: 'relative',
+                zIndex: 40,
+                overflow: 'visible'
+              }}
+            >
+              <div style={{ flex: '1 1 300px', maxWidth: '420px' }}>
+                <Dropdown
+                  label="Select Tenant Workspace"
+                  options={tenants.map((t) => ({
+                    value: t._id,
+                    label: `${t.name} (${t.keyword})`,
+                    subLabel: `${t.ownerEmail ?? 'N/A'} • ${t.status.toUpperCase()}`
+                  }))}
+                  value={selectedTenantId}
+                  onChange={handleSelectTenant}
+                  placeholder="Platform Workspace (Super Admins)"
+                  searchable
+                  clearable
+                />
+              </div>
+
+              {activeTenant ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                  <Badge variant="primary">Keyword: {activeTenant.keyword}</Badge>
+                  <Badge variant={activeTenant.status === 'active' ? 'success' : 'neutral'}>
+                    {activeTenant.status === 'active' ? 'Active' : 'Inactive'}
+                  </Badge>
+                </div>
+              ) : (
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                  Showing Platform Super Admins. Pick a tenant above to add or manage its team members.
+                </span>
+              )}
+            </div>
+          )}
 
       {/* Slim Compact StatCards */}
       <div
@@ -439,14 +801,14 @@ export const UserListPage: React.FC = () => {
           marginBottom: '20px'
         }}
       >
-        <StatCard compact title="Total Members" value={totalCount} icon={<Users size={18} />} />
+        <StatCard compact title="Total Members" value={totalMembersStat} icon={<Users size={18} />} />
         <StatCard
           compact
           title="Active Accounts"
           value={activeCount}
           icon={<UserCheck size={18} style={{ color: 'var(--success)' }} />}
         />
-        {isSuperAdmin && (
+        {isSuperAdmin && !activeTenant && (
           <StatCard
             compact
             title="Super Admins (Owner)"
@@ -456,14 +818,14 @@ export const UserListPage: React.FC = () => {
         )}
         <StatCard
           compact
-          title={isSuperAdmin ? 'Tenant Admins (Owners)' : 'Tenant Admins'}
-          value={tenantAdminCount}
+          title="Owners & Admins"
+          value={adminOrOwnerCount}
           icon={<Briefcase size={18} style={{ color: 'var(--warning)' }} />}
         />
         <StatCard
           compact
-          title="Users (Project Users)"
-          value={userCount}
+          title="Tech & Marketing"
+          value={memberCount}
           icon={<Users size={18} style={{ color: 'var(--info)' }} />}
         />
       </div>
@@ -617,9 +979,11 @@ export const UserListPage: React.FC = () => {
                   <th style={{ padding: '14px 18px', fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)' }}>
                     ROLE
                   </th>
-                  <th style={{ padding: '14px 18px', fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)' }}>
-                    ASSIGNED APPLICATIONS
-                  </th>
+                  {APPS_SCREEN_ENABLED && (
+                    <th style={{ padding: '14px 18px', fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)' }}>
+                      ASSIGNED APPLICATIONS
+                    </th>
+                  )}
                   <th style={{ padding: '14px 18px', fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)' }}>
                     STATUS
                   </th>
@@ -642,7 +1006,9 @@ export const UserListPage: React.FC = () => {
               <tbody>
                 {users.map((u) => {
                   const initials = `${u.firstName?.[0] || ''}${u.lastName?.[0] || ''}`.toUpperCase() || 'U';
-                  const isAdmin = u.role === 'SUPER_ADMIN' || u.role === 'TENANT_ADMIN';
+                  const isAdmin = u.role === 'SUPER_ADMIN' || u.role === 'TENANT_OWNER' || u.role === 'TENANT_ADMIN';
+                  const canManageTarget = isSuperAdmin || manageableRoles.includes(u.role);
+                  const roleMeta = getRoleMeta(u.role);
 
                   return (
                     <tr
@@ -682,52 +1048,51 @@ export const UserListPage: React.FC = () => {
                         </div>
                       </td>
 
-                      {/* Role Badge - Strictly 3 Roles */}
+                      {/* Role Badge - 5-Tier Hierarchy */}
                       <td style={{ padding: '14px 18px' }}>
-                        {u.role === 'SUPER_ADMIN' ? (
-                          <Badge variant="primary">
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                              🛡️ Super Admin (Project Owner)
-                            </span>
-                          </Badge>
-                        ) : u.role === 'TENANT_ADMIN' ? (
-                          <Badge variant="warning">
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                              🏢 Tenant Admin (Projects Owner)
-                            </span>
-                          </Badge>
-                        ) : (
-                          <Badge variant="info">
-                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                              👤 User (Project User)
-                            </span>
-                          </Badge>
+                        <Badge variant={roleMeta.badgeVariant}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                            {roleMeta.emoji} {roleMeta.title}
+                          </span>
+                        </Badge>
+                        {u.role === 'TENANT_MARKETING' && (
+                          <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                            {Array.isArray(u.restrictions?.allowedTabs)
+                              ? `${u.restrictions.allowedTabs.length} tabs`
+                              : 'N/A'}{' '}
+                            •{' '}
+                            {typeof u.restrictions?.dailySendLimit === 'number' && u.restrictions.dailySendLimit > 0
+                              ? `${u.restrictions.dailySendLimit}/day limit`
+                              : 'Unlimited sends'}
+                          </div>
                         )}
                       </td>
 
                       {/* Assigned Applications */}
-                      <td style={{ padding: '14px 18px' }}>
-                        {u.role === 'SUPER_ADMIN' ? (
-                          <Badge variant="success">All Applications (Global Access)</Badge>
-                        ) : u.assignedApplications && u.assignedApplications.length > 0 ? (
-                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', maxWidth: '320px' }}>
-                            {u.assignedApplications.slice(0, 2).map((appId) => (
-                              <Badge key={appId} variant="neutral">
-                                {getAppName(appId)}
-                              </Badge>
-                            ))}
-                            {u.assignedApplications.length > 2 && (
-                              <Badge variant="neutral">+{u.assignedApplications.length - 2} more</Badge>
-                            )}
-                          </div>
-                        ) : (
-                          <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>No apps assigned</span>
-                        )}
-                      </td>
+                      {APPS_SCREEN_ENABLED && (
+                        <td style={{ padding: '14px 18px' }}>
+                          {u.role === 'SUPER_ADMIN' ? (
+                            <Badge variant="success">All Applications (Global Access)</Badge>
+                          ) : u.assignedApplications && u.assignedApplications.length > 0 ? (
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', maxWidth: '320px' }}>
+                              {u.assignedApplications.slice(0, 2).map((appId) => (
+                                <Badge key={appId} variant="neutral">
+                                  {getAppName(appId)}
+                                </Badge>
+                              ))}
+                              {u.assignedApplications.length > 2 && (
+                                <Badge variant="neutral">+{u.assignedApplications.length - 2} more</Badge>
+                              )}
+                            </div>
+                          ) : (
+                            <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>No apps assigned</span>
+                          )}
+                        </td>
+                      )}
 
                       {/* Status */}
                       <td style={{ padding: '14px 18px' }}>
-                        {(isSuperAdmin || u.role === 'USER') ? (
+                        {canManageTarget ? (
                           <button
                             type="button"
                             onClick={() => handleToggleStatus(u)}
@@ -757,7 +1122,7 @@ export const UserListPage: React.FC = () => {
                       {/* Actions */}
                       <td style={{ padding: '14px 18px', textAlign: 'right' }}>
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-                          {(isSuperAdmin || u.role === 'USER') ? (
+                          {canManageTarget ? (
                             <>
                               <button
                                 type="button"
@@ -771,6 +1136,19 @@ export const UserListPage: React.FC = () => {
                                 }}
                               >
                                 <Pencil size={15} />
+                              </button>
+                              <button
+                                type="button"
+                                className="btn-icon"
+                                onClick={() => setResetTargetUser(u)}
+                                title="Reset Member Password"
+                                style={{
+                                  padding: '6px',
+                                  borderRadius: '6px',
+                                  color: 'var(--primary)'
+                                }}
+                              >
+                                <KeyRound size={15} />
                               </button>
                               <button
                                 type="button"
@@ -900,85 +1278,38 @@ export const UserListPage: React.FC = () => {
             <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '8px', color: 'var(--text-primary)' }}>
               User Role & Authority
             </label>
-            {isSuperAdmin ? (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
-                <div
-                  onClick={() => setAddRole('SUPER_ADMIN')}
-                  style={{
-                    padding: '10px 14px',
-                    borderRadius: '8px',
-                    border: `2px solid ${addRole === 'SUPER_ADMIN' ? 'var(--primary)' : 'var(--border)'}`,
-                    backgroundColor: addRole === 'SUPER_ADMIN' ? 'var(--primary-light)' : 'var(--bg-surface)',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)' }}>🛡️ Super Admin</div>
-                    {addRole === 'SUPER_ADMIN' && <Check size={15} style={{ color: 'var(--primary)' }} />}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
+              {ROLE_META.filter((r) => manageableRoles.includes(r.value)).map((roleOption) => {
+                const isSelected = addRole === roleOption.value;
+                return (
+                  <div
+                    key={roleOption.value}
+                    onClick={() => setAddRole(roleOption.value)}
+                    style={{
+                      padding: '10px 14px',
+                      borderRadius: '8px',
+                      border: `2px solid ${isSelected ? 'var(--primary)' : 'var(--border)'}`,
+                      backgroundColor: isSelected ? 'var(--primary-light)' : 'var(--bg-surface)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)' }}>
+                        {roleOption.emoji} {roleOption.title}
+                      </div>
+                      {isSelected && <Check size={15} style={{ color: 'var(--primary)' }} />}
+                    </div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                      {roleOption.subtitle}
+                    </div>
                   </div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>Platform Owner</div>
-                </div>
-
-                <div
-                  onClick={() => setAddRole('TENANT_ADMIN')}
-                  style={{
-                    padding: '10px 14px',
-                    borderRadius: '8px',
-                    border: `2px solid ${addRole === 'TENANT_ADMIN' ? 'var(--primary)' : 'var(--border)'}`,
-                    backgroundColor: addRole === 'TENANT_ADMIN' ? 'var(--primary-light)' : 'var(--bg-surface)',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)' }}>🏢 Tenant Admin</div>
-                    {addRole === 'TENANT_ADMIN' && <Check size={15} style={{ color: 'var(--primary)' }} />}
-                  </div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>Projects Owner</div>
-                </div>
-
-                <div
-                  onClick={() => setAddRole('USER')}
-                  style={{
-                    padding: '10px 14px',
-                    borderRadius: '8px',
-                    border: `2px solid ${addRole === 'USER' ? 'var(--primary)' : 'var(--border)'}`,
-                    backgroundColor: addRole === 'USER' ? 'var(--primary-light)' : 'var(--bg-surface)',
-                    cursor: 'pointer'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)' }}>👤 User</div>
-                    {addRole === 'USER' && <Check size={15} style={{ color: 'var(--primary)' }} />}
-                  </div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>Project User</div>
-                </div>
-              </div>
-            ) : (
-              <div
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: '8px',
-                  border: '2px solid var(--primary)',
-                  backgroundColor: 'var(--primary-light)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between'
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)' }}>
-                    👤 Application User
-                  </div>
-                  <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                    Project user with access restricted to assigned applications
-                  </div>
-                </div>
-                <Check size={16} style={{ color: 'var(--primary)', flexShrink: 0 }} />
-              </div>
-            )}
+                );
+              })}
+            </div>
           </div>
 
           {/* Application Assignment Section */}
+          {APPS_SCREEN_ENABLED && (
           <div
             style={{
               padding: '14px 16px',
@@ -1108,7 +1439,7 @@ export const UserListPage: React.FC = () => {
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            color: '#fff',
+                            color: 'var(--bg-surface)',
                             flexShrink: 0
                           }}
                         >
@@ -1136,6 +1467,17 @@ export const UserListPage: React.FC = () => {
               </div>
             )}
           </div>
+          )}
+
+          {/* Marketing Restrictions & Quota */}
+          {addRole === 'TENANT_MARKETING' && (
+            <MarketingRestrictionsPanel
+              allowedTabs={addAllowedTabs}
+              onChangeTabs={setAddAllowedTabs}
+              dailySendLimit={addDailyLimit}
+              onChangeDailyLimit={setAddDailyLimit}
+            />
+          )}
 
           {/* Modal Actions */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
@@ -1178,85 +1520,38 @@ export const UserListPage: React.FC = () => {
               <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '8px', color: 'var(--text-primary)' }}>
                 User Role & Authority
               </label>
-              {isSuperAdmin ? (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '10px' }}>
-                  <div
-                    onClick={() => setEditRole('SUPER_ADMIN')}
-                    style={{
-                      padding: '10px 14px',
-                      borderRadius: '8px',
-                      border: `2px solid ${editRole === 'SUPER_ADMIN' ? 'var(--primary)' : 'var(--border)'}`,
-                      backgroundColor: editRole === 'SUPER_ADMIN' ? 'var(--primary-light)' : 'var(--bg-surface)',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)' }}>🛡️ Super Admin</div>
-                      {editRole === 'SUPER_ADMIN' && <Check size={15} style={{ color: 'var(--primary)' }} />}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
+                {ROLE_META.filter((r) => manageableRoles.includes(r.value)).map((roleOption) => {
+                  const isSelected = editRole === roleOption.value;
+                  return (
+                    <div
+                      key={roleOption.value}
+                      onClick={() => setEditRole(roleOption.value)}
+                      style={{
+                        padding: '10px 14px',
+                        borderRadius: '8px',
+                        border: `2px solid ${isSelected ? 'var(--primary)' : 'var(--border)'}`,
+                        backgroundColor: isSelected ? 'var(--primary-light)' : 'var(--bg-surface)',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)' }}>
+                          {roleOption.emoji} {roleOption.title}
+                        </div>
+                        {isSelected && <Check size={15} style={{ color: 'var(--primary)' }} />}
+                      </div>
+                      <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                        {roleOption.subtitle}
+                      </div>
                     </div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>Platform Owner</div>
-                  </div>
-
-                  <div
-                    onClick={() => setEditRole('TENANT_ADMIN')}
-                    style={{
-                      padding: '10px 14px',
-                      borderRadius: '8px',
-                      border: `2px solid ${editRole === 'TENANT_ADMIN' ? 'var(--primary)' : 'var(--border)'}`,
-                      backgroundColor: editRole === 'TENANT_ADMIN' ? 'var(--primary-light)' : 'var(--bg-surface)',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)' }}>🏢 Tenant Admin</div>
-                      {editRole === 'TENANT_ADMIN' && <Check size={15} style={{ color: 'var(--primary)' }} />}
-                    </div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>Projects Owner</div>
-                  </div>
-
-                  <div
-                    onClick={() => setEditRole('USER')}
-                    style={{
-                      padding: '10px 14px',
-                      borderRadius: '8px',
-                      border: `2px solid ${editRole === 'USER' ? 'var(--primary)' : 'var(--border)'}`,
-                      backgroundColor: editRole === 'USER' ? 'var(--primary-light)' : 'var(--bg-surface)',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)' }}>👤 User</div>
-                      {editRole === 'USER' && <Check size={15} style={{ color: 'var(--primary)' }} />}
-                    </div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>Project User</div>
-                  </div>
-                </div>
-              ) : (
-                <div
-                  style={{
-                    padding: '10px 14px',
-                    borderRadius: '8px',
-                    border: '2px solid var(--primary)',
-                    backgroundColor: 'var(--primary-light)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between'
-                  }}
-                >
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: '13px', color: 'var(--text-primary)' }}>
-                      👤 Application User
-                    </div>
-                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                      Project user with access restricted to assigned applications
-                    </div>
-                  </div>
-                  <Check size={16} style={{ color: 'var(--primary)', flexShrink: 0 }} />
-                </div>
-              )}
+                  );
+                })}
+              </div>
             </div>
 
             {/* Application Assignment */}
+            {APPS_SCREEN_ENABLED && (
             <div
               style={{
                 padding: '14px 16px',
@@ -1385,7 +1680,7 @@ export const UserListPage: React.FC = () => {
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
-                              color: '#fff',
+                              color: 'var(--bg-surface)',
                               flexShrink: 0
                             }}
                           >
@@ -1413,6 +1708,17 @@ export const UserListPage: React.FC = () => {
                 </div>
               )}
             </div>
+            )}
+
+            {/* Marketing Restrictions & Quota */}
+            {editRole === 'TENANT_MARKETING' && (
+              <MarketingRestrictionsPanel
+                allowedTabs={editAllowedTabs}
+                onChangeTabs={setEditAllowedTabs}
+                dailySendLimit={editDailyLimit}
+                onChangeDailyLimit={setEditDailyLimit}
+              />
+            )}
 
             {/* Active Status Toggle */}
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -1440,6 +1746,14 @@ export const UserListPage: React.FC = () => {
           </form>
         )}
       </Modal>
+
+      {/* Modal 3: Reset Team Member Password */}
+      <ResetPasswordModal
+        user={resetTargetUser}
+        onClose={() => setResetTargetUser(null)}
+      />
+        </>
+      )}
     </div>
   );
 };

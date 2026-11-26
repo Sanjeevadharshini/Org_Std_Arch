@@ -13,7 +13,10 @@ export function signAccessToken(payload: AuthUserPayload, options: TokenOptions)
   return jwt.sign(payload, options.secret, signOptions);
 }
 
-export function signRefreshToken(payload: { userId: string; tenantId: string }, options: TokenOptions): string {
+export function signRefreshToken(
+  payload: { userId: string; tenantId: string; tenantSlug?: string; dbName?: string },
+  options: TokenOptions
+): string {
   const signOptions: SignOptions = {
     expiresIn: (options.expiresIn ?? '7d') as SignOptions['expiresIn']
   };

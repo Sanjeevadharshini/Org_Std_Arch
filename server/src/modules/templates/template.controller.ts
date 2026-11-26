@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { TemplateService } from './template.service.js';
 import { ResponseHelper } from '../../utils/response.js';
+import { resolveAllowedAppIds } from '../../core/types/user.types.js';
 
 export class TemplateController {
   constructor(private readonly templateService: TemplateService = new TemplateService()) {}
@@ -8,15 +9,7 @@ export class TemplateController {
   public async list(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const { page, limit, sortBy, sortOrder, category, status, applicationId, search } = req.query;
-      const isSuper = req.user?.role === 'SUPER_ADMIN';
-      let allowedAppIds: string[] | undefined;
-      if (!isSuper) {
-        if (req.user?.role === 'USER') {
-          allowedAppIds = req.user.assignedApplications || [];
-        } else if (req.user?.role === 'TENANT_ADMIN' && req.user.assignedApplications && req.user.assignedApplications.length > 0) {
-          allowedAppIds = req.user.assignedApplications;
-        }
-      }
+      const allowedAppIds = resolveAllowedAppIds(req.user);
 
       const result = await this.templateService.listTemplates(
         {

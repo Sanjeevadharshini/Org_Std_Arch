@@ -1,6 +1,6 @@
 /**
  * API Standard Response Contracts
- * Aligns with backend ResponseHelper standard (05_STANDARD_RESPONSE_CONTRACT.md)
+ * Mirrors backend ResponseHelper & server/src/core/types/api.types.ts
  */
 
 export interface PaginationMeta {
@@ -8,22 +8,29 @@ export interface PaginationMeta {
   page: number;
   limit: number;
   totalPages: number;
+  [key: string]: unknown;
+}
+
+export interface ApiErrorDetail {
+  field?: string;
+  message: string;
 }
 
 export interface ApiError {
   code: string;
   message: string;
-  details?: unknown;
+  details?: ApiErrorDetail[];
 }
 
-export interface ApiResponse<T = unknown> {
-  success: boolean;
+export interface ApiResponse<T = unknown, M = PaginationMeta | undefined> {
+  success: true;
   data: T;
-  meta?: PaginationMeta;
-  error?: ApiError;
+  meta: M;
 }
 
-export interface PaginatedResponse<T> {
-  data: T[];
-  meta: PaginationMeta;
+export interface ApiErrorResponse {
+  success: false;
+  error: ApiError;
+  requestId?: string;
+  timestamp?: string;
 }

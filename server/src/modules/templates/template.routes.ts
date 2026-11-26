@@ -18,10 +18,10 @@ router.get(
   (req, res, next) => controller.list(req, res, next)
 );
 
-// 2. 1-Click Sync with Meta WABA (Super Admin only)
+// 2. 1-Click Sync with Meta WABA (Admin/Owner/Tech)
 router.post(
   '/sync',
-  requireRole('SUPER_ADMIN'),
+  requireRole('SUPER_ADMIN', 'TENANT_OWNER', 'TENANT_ADMIN', 'TENANT_TECH'),
   (req, res, next) => controller.sync(req, res, next)
 );
 

@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { ApplicationService } from './application.service.js';
 import { ResponseHelper } from '../../utils/response.js';
+import { resolveAllowedAppIds } from '../../core/types/user.types.js';
 
 export class ApplicationController {
   constructor(private readonly appService: ApplicationService = new ApplicationService()) {}
@@ -27,12 +28,7 @@ export class ApplicationController {
     try {
       const { page, limit, sortBy, sortOrder, search, isActive } = req.query;
 
-      let allowedAppIds: string[] | undefined;
-      if (req.user?.role === 'USER') {
-        allowedAppIds = req.user.assignedApplications || [];
-      } else if (req.user?.role === 'TENANT_ADMIN' && req.user.assignedApplications && req.user.assignedApplications.length > 0) {
-        allowedAppIds = req.user.assignedApplications;
-      }
+      const allowedAppIds = resolveAllowedAppIds(req.user);
 
       const result = await this.appService.listApplications(
         {

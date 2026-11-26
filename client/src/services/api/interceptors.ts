@@ -4,12 +4,18 @@ import { env } from '../../config/env';
 import { ROUTES } from '../../app/router/routePaths';
 
 export function setupInterceptors(api: AxiosInstance): void {
-  // 1. Request Interceptor: Inject Bearer access token
+  // 1. Request Interceptor: Inject Bearer access token & optional Super Admin active tenant header
   api.interceptors.request.use((config) => {
     const token = Cookies.get('accessToken') || localStorage.getItem('triune_access_token');
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
     }
+
+    const activeTenantId = localStorage.getItem('triune_active_tenant_id');
+    if (activeTenantId && config.headers) {
+      config.headers['x-tenant-id'] = activeTenantId;
+    }
+
     return config;
   });
 
@@ -83,8 +89,10 @@ export function setupInterceptors(api: AxiosInstance): void {
           localStorage.removeItem('triune_access_token');
           localStorage.removeItem('triune_refresh_token');
           localStorage.removeItem('triune_user');
+          localStorage.removeItem('triune_active_tenant_id');
 
-          // If session expired completely (7-day refresh token expired), navigate to login
+          // If session expired completely (refresh token expired), flag timeout and navigate to login
+          sessionStorage.setItem('triune_session_expired', '1');
           if (window.location.pathname !== ROUTES.AUTH.LOGIN) {
             window.location.href = ROUTES.AUTH.LOGIN;
           }

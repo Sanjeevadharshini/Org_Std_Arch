@@ -16,63 +16,63 @@ const controller = new ApplicationController();
 // All application routes require authentication
 router.use(authenticate);
 
-// Create application: Super Admin Only
+// Create application: Platform & Tenant Technical/Admin/Owner
 router.post(
   '/',
-  requireRole('SUPER_ADMIN'),
+  requireRole('SUPER_ADMIN', 'TENANT_OWNER', 'TENANT_ADMIN', 'TENANT_TECH'),
   validate({ body: createApplicationSchema }),
   (req, res, next) => controller.create(req, res, next)
 );
 
-// List applications: Super Admin, Tenant Admin, Staff, User
+// List applications: All authenticated 5-tier roles (Marketing sees assignedApps only)
 router.get(
   '/',
-  requireRole('SUPER_ADMIN', 'TENANT_ADMIN', 'STAFF', 'USER'),
+  requireRole('SUPER_ADMIN', 'TENANT_OWNER', 'TENANT_ADMIN', 'TENANT_TECH', 'TENANT_MARKETING'),
   validate({ query: queryApplicationSchema }),
   (req, res, next) => controller.list(req, res, next)
 );
 
-// Get application by ID: Super Admin, Tenant Admin, Staff, User
+// Get application by ID: All authenticated 5-tier roles
 router.get(
   '/:id',
-  requireRole('SUPER_ADMIN', 'TENANT_ADMIN', 'STAFF', 'USER'),
+  requireRole('SUPER_ADMIN', 'TENANT_OWNER', 'TENANT_ADMIN', 'TENANT_TECH', 'TENANT_MARKETING'),
   (req, res, next) => controller.getById(req, res, next)
 );
 
-// Update application: Super Admin Only
+// Update application: Platform & Tenant Technical/Admin/Owner
 router.patch(
   '/:id',
-  requireRole('SUPER_ADMIN'),
+  requireRole('SUPER_ADMIN', 'TENANT_OWNER', 'TENANT_ADMIN', 'TENANT_TECH'),
   validate({ body: updateApplicationSchema }),
   (req, res, next) => controller.update(req, res, next)
 );
 
-// Regenerate API Key: Super Admin Only
+// Regenerate API Key: Platform & Tenant Technical/Admin/Owner
 router.post(
   '/:id/regenerate-key',
-  requireRole('SUPER_ADMIN'),
+  requireRole('SUPER_ADMIN', 'TENANT_OWNER', 'TENANT_ADMIN', 'TENANT_TECH'),
   (req, res, next) => controller.regenerateApiKey(req, res, next)
 );
 
-// Regenerate Webhook Secret: Super Admin Only
+// Regenerate Webhook Secret: Platform & Tenant Technical/Admin/Owner
 router.post(
   '/:id/regenerate-secret',
-  requireRole('SUPER_ADMIN'),
+  requireRole('SUPER_ADMIN', 'TENANT_OWNER', 'TENANT_ADMIN', 'TENANT_TECH'),
   (req, res, next) => controller.regenerateWebhookSecret(req, res, next)
 );
 
-// Webhook Ping Test: Accessible to all roles
+// Webhook Ping Test: Platform & Tenant Technical/Admin/Owner
 router.post(
   '/:id/ping',
-  requireRole('SUPER_ADMIN', 'TENANT_ADMIN', 'STAFF', 'USER'),
+  requireRole('SUPER_ADMIN', 'TENANT_OWNER', 'TENANT_ADMIN', 'TENANT_TECH'),
   validate({ body: pingTestSchema }),
   (req, res, next) => controller.pingTest(req, res, next)
 );
 
-// Delete application: Super Admin Only
+// Delete application: Platform & Tenant Owner/Admin
 router.delete(
   '/:id',
-  requireRole('SUPER_ADMIN'),
+  requireRole('SUPER_ADMIN', 'TENANT_OWNER', 'TENANT_ADMIN'),
   (req, res, next) => controller.delete(req, res, next)
 );
 

@@ -8,7 +8,7 @@ import {
 import { ApplicationModel } from '../applications/application.schema.js';
 import { TemplateRepository } from '../templates/template.repository.js';
 import { tenantContext } from '../../core/database/tenant-context.js';
-import { ValidationError, NotFoundError, ForbiddenError } from '../../utils/errors.js';
+import { ValidationError, NotFoundError, ForbiddenError, TooManyRequestsError } from '../../utils/errors.js';
 import { env } from '../../config/env.js';
 
 export class BroadcastService {
@@ -19,7 +19,8 @@ export class BroadcastService {
    */
   public async dispatchBroadcast(
     dto: DispatchBroadcastDTO,
-    allowedApps?: string[]
+    allowedApps?: string[],
+    quotaOptions?: { senderUserId?: string; dailySendLimit?: number }
   ): Promise<{
     campaign: any;
     summary: { total: number; sent: number; failed: number };
@@ -41,6 +42,27 @@ export class BroadcastService {
 
     if (!isSuper && allowedApps && !allowedApps.includes(app.appId)) {
       throw new ForbiddenError(`You do not have permission to dispatch messages for application "${app.name}".`);
+    }
+
+    // 1b. Enforce Marketing Daily Send Limit when configured
+    const senderUserId = quotaOptions?.senderUserId;
+    const dailySendLimit = quotaOptions?.dailySendLimit;
+    if (senderUserId && dailySendLimit && dailySendLimit > 0) {
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+
+      const sentToday = await MessageLogModel.countDocuments({
+        tenantId,
+        sentByUserId: senderUserId,
+        createdAt: { $gte: startOfToday }
+      });
+
+      if (sentToday + dto.recipients.length > dailySendLimit) {
+        const remaining = Math.max(0, dailySendLimit - sentToday);
+        throw new TooManyRequestsError(
+          `Daily send limit (${dailySendLimit}) exceeded. Sent today: ${sentToday}, requested: ${dto.recipients.length}, remaining quota: ${remaining}.`
+        );
+      }
     }
 
     // 2. Verify Template exists and is APPROVED
@@ -96,6 +118,7 @@ export class BroadcastService {
         const failReason = 'Invalid phone number format';
         await MessageLogModel.create({
           tenantId,
+          sentByUserId: senderUserId,
           campaignId,
           campaignTitle,
           applicationId: app.appId,
@@ -239,6 +262,7 @@ export class BroadcastService {
           const wamid = json.messages[0].id;
           await MessageLogModel.create({
             tenantId,
+            sentByUserId: senderUserId,
             campaignId,
             campaignTitle,
             applicationId: app.appId,
@@ -282,6 +306,7 @@ export class BroadcastService {
         const errMsg = dispatchErr.message || 'Network exception during Meta API dispatch';
         await MessageLogModel.create({
           tenantId,
+          sentByUserId: senderUserId,
           campaignId,
           campaignTitle,
           applicationId: app.appId,

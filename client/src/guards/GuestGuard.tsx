@@ -1,7 +1,7 @@
 import React from 'react';
 import { Navigate } from 'react-router-dom';
 import { authService } from '../services/auth.service';
-import { ROUTES } from '../app/router/routePaths';
+import { getDefaultHomeRouteForUser } from '../config/navigation.config';
 
 interface GuestGuardProps {
   children: React.ReactNode;
@@ -9,7 +9,8 @@ interface GuestGuardProps {
 
 export const GuestGuard: React.FC<GuestGuardProps> = ({ children }) => {
   if (authService.isAuthenticated()) {
-    return <Navigate to={ROUTES.DASHBOARD.APPLICATIONS} replace />;
+    const user = authService.getCurrentUser();
+    return <Navigate to={getDefaultHomeRouteForUser(user)} replace />;
   }
 
   return <>{children}</>;

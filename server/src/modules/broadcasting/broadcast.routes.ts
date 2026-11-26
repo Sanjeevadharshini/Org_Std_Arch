@@ -1,14 +1,16 @@
 import { Router } from 'express';
 import { BroadcastController } from './broadcast.controller.js';
 import { authenticate } from '../../middlewares/auth.middleware.js';
+import { requireRole } from '../../middlewares/role.middleware.js';
 import { validate } from '../../middlewares/validate.middleware.js';
 import { dispatchBroadcastSchema } from './broadcast.validator.js';
 
 const router = Router();
 const controller = new BroadcastController();
 
-// Protected dashboard routes
+// Protected dashboard routes — Owner, Admin & Marketing only (Dev blocked from bulk campaigns)
 router.use(authenticate);
+router.use(requireRole('SUPER_ADMIN', 'TENANT_OWNER', 'TENANT_ADMIN', 'TENANT_MARKETING'));
 
 // 1. Dispatch single or bulk broadcast
 router.post(

@@ -11,13 +11,13 @@ async function runMasterSeed() {
   try {
     await connectDatabase({ uri: env.MONGO_URI });
 
-    // Seed ONLY Global Super Admin (Project Owner)
+    // Seed ONLY Global Platform Super Admin (Tenants & owners are registered from UI)
     await seedUsers();
 
     console.log('==============================================');
     console.log('✅ Master Database Seeding Completed Successfully!');
     console.log('Default credentials for testing:');
-    console.log('  🛡️ Super Admin: superadmin@triune.com / Admin@123');
+    console.log('  🛡️ Platform Super Admin : superadmin@triune.com / Admin@123');
     console.log('==============================================');
   } catch (error) {
     console.error('❌ Master Seeding failed:', error);

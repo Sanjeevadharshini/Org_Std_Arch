@@ -1,9 +1,10 @@
 import { api } from './api';
 import Cookies from 'js-cookie';
-import type { LoginPayload, LoginResponse, AuthUser } from '../types/auth.types';
+import type { LoginPayload, LoginResponse, AuthUser, ChangePasswordPayload } from '../types/auth.types';
 
 export const authService = {
   async login(payload: LoginPayload): Promise<LoginResponse> {
+    localStorage.removeItem('triune_active_tenant_id');
     const res = await api.post('/v1/auth/login', payload);
     const data: LoginResponse = res.data.data;
 
@@ -22,6 +23,10 @@ export const authService = {
     return data;
   },
 
+  async changePassword(payload: ChangePasswordPayload): Promise<void> {
+    await api.post('/v1/auth/change-password', payload);
+  },
+
   async logout(): Promise<void> {
     try {
       await api.post('/v1/auth/logout');
@@ -33,6 +38,7 @@ export const authService = {
       localStorage.removeItem('triune_access_token');
       localStorage.removeItem('triune_refresh_token');
       localStorage.removeItem('triune_user');
+      localStorage.removeItem('triune_active_tenant_id');
       window.dispatchEvent(new CustomEvent('auth:session-changed'));
     }
   },

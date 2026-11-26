@@ -14,21 +14,21 @@ router.use(authenticate);
 // Get Meta live health
 router.get(
   '/',
-  requireRole('TENANT_ADMIN', 'STAFF', 'USER'),
+  requireRole('SUPER_ADMIN', 'TENANT_OWNER', 'TENANT_ADMIN', 'TENANT_TECH'),
   (req, res, next) => controller.getHealth(req, res, next)
 );
 
 // Sync with Meta Graph API
 router.post(
   '/sync',
-  requireRole('TENANT_ADMIN', 'STAFF'),
+  requireRole('SUPER_ADMIN', 'TENANT_OWNER', 'TENANT_ADMIN', 'TENANT_TECH'),
   (req, res, next) => controller.syncWithMeta(req, res, next)
 );
 
 // Update Meta IDs configuration
 router.patch(
   '/config',
-  requireRole('TENANT_ADMIN', 'STAFF'),
+  requireRole('SUPER_ADMIN', 'TENANT_OWNER', 'TENANT_ADMIN', 'TENANT_TECH'),
   validate({ body: updateMetaConfigSchema }),
   (req, res, next) => controller.updateConfig(req, res, next)
 );

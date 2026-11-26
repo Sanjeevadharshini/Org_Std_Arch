@@ -20,6 +20,14 @@ class TenantContextManager {
     return context.tenantId;
   }
 
+  public getTenantSlug(): string | undefined {
+    return this.storage.getStore()?.tenantSlug;
+  }
+
+  public getDbName(): string | undefined {
+    return this.storage.getStore()?.dbName;
+  }
+
   public getUserId(): string | undefined {
     return this.storage.getStore()?.userId;
   }

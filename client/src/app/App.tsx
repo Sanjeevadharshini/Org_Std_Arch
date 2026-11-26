@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { AppProviders } from './providers/AppProviders';
 import { MainLayout } from '../layouts/MainLayout';
 import { AuthLayout } from '../layouts/AuthLayout';
-import { ProtectedRoute, GuestGuard } from '../guards';
-import { LoginPage } from '../modules/auth';
+import { GuestGuard, ProtectedRoute } from '../guards';
+import { LoginPage, WorkspaceReadyPage } from '../modules/auth';
 import { ApplicationListPage } from '../modules/applications';
 import { MetaHealthPage } from '../modules/meta-health';
 import { UserListPage } from '../modules/users';
@@ -35,26 +35,15 @@ import { NotFoundPage } from '../components/common';
 import { authService } from '../services/auth.service';
 import type { AuthUser } from '../types/auth.types';
 import { ROUTES } from './router/routePaths';
+import { getDefaultHomeRouteForUser, isPathPermittedForUser } from '../config/navigation.config';
+import { ROLE_LABELS, type Role } from '../constants/roles';
 import { toast } from 'sonner';
 import '../index.css';
 
-// Helper to check if a route is permitted for the active role
-const isPathPermittedForRole = (pathname: string, role?: string): boolean => {
-  if (!role) return false;
-  if (role === 'SUPER_ADMIN') return true;
-
-  if (pathname.startsWith(ROUTES.DASHBOARD.META_HEALTH)) return false;
-  if (pathname.startsWith(ROUTES.DASHBOARD.GALLERY)) return false;
-
-  if (pathname.startsWith(ROUTES.DASHBOARD.USERS)) {
-    return role === 'TENANT_ADMIN';
-  }
-
-  return true;
-};
-
 export const AppContent: React.FC = () => {
   const [user, setUser] = useState<AuthUser | null>(() => authService.getCurrentUser());
+  const isManualLogoutRef = useRef(false);
+  const lastActiveSessionRef = useRef<AuthUser | null>(authService.getCurrentUser());
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -66,26 +55,47 @@ export const AppContent: React.FC = () => {
     if (!isAuthed || !currentStoredUser) {
       if (user) {
         setUser(null);
-        toast.info('Session ended. Please sign in.');
-        navigate(ROUTES.AUTH.LOGIN, { replace: true });
+        if (!isManualLogoutRef.current) {
+          toast.info('Session ended. Please sign in.', { id: 'session-sync-toast' });
+          navigate(ROUTES.AUTH.LOGIN, { replace: true });
+        }
       }
       return;
     }
 
     // Check if session changed in another tab or in storage
-    const sessionChanged = user?.email !== currentStoredUser.email || user?.role !== currentStoredUser.role;
+    const previousUser = user;
+    const sessionChanged = previousUser?.email !== currentStoredUser.email || previousUser?.role !== currentStoredUser.role;
     if (sessionChanged) {
       setUser(currentStoredUser);
     }
 
+    // Detect if this tab previously held a different active session (even if another tab briefly logged out first)
+    const lastActive = lastActiveSessionRef.current;
+    const switchedFromDifferentSession =
+      lastActive !== null &&
+      (lastActive.email !== currentStoredUser.email || lastActive.role !== currentStoredUser.role);
+
+    lastActiveSessionRef.current = currentStoredUser;
+
+    const formattedRole = ROLE_LABELS[currentStoredUser.role as Role] ?? currentStoredUser.role;
+
     // Unconditionally ensure user is permitted on current path
-    if (!isPathPermittedForRole(location.pathname, currentStoredUser.role)) {
-      if (sessionChanged) {
-        toast.info(`Session switched to ${currentStoredUser.email} (${currentStoredUser.role}). Redirecting to permitted screen.`);
+    if (!isPathPermittedForUser(location.pathname, currentStoredUser)) {
+      if (sessionChanged && switchedFromDifferentSession) {
+        toast.info(`Session switched to ${currentStoredUser.email} (${formattedRole}). Redirecting to permitted screen.`, {
+          id: 'session-sync-toast'
+        });
+      } else if (sessionChanged) {
+        toast.dismiss('session-sync-toast');
       }
-      navigate(ROUTES.DASHBOARD.APPLICATIONS, { replace: true });
+      navigate(getDefaultHomeRouteForUser(currentStoredUser), { replace: true });
+    } else if (sessionChanged && switchedFromDifferentSession) {
+      toast.info(`Session switched to ${currentStoredUser.email} (${formattedRole}).`, {
+        id: 'session-sync-toast'
+      });
     } else if (sessionChanged) {
-      toast.info(`Active session updated to ${currentStoredUser.email}.`);
+      toast.dismiss('session-sync-toast');
     }
   }, [user, location.pathname, navigate]);
 
@@ -122,16 +132,23 @@ export const AppContent: React.FC = () => {
   }, [location.pathname, syncSession]);
 
   const handleLogout = async () => {
-    await authService.logout();
-    setUser(null);
-    toast.info('Signed out successfully.');
-    navigate(ROUTES.AUTH.LOGIN);
+    isManualLogoutRef.current = true;
+    lastActiveSessionRef.current = null;
+    try {
+      await authService.logout();
+      setUser(null);
+      toast.info('Signed out successfully.');
+      navigate(ROUTES.AUTH.LOGIN);
+    } finally {
+      isManualLogoutRef.current = false;
+    }
   };
 
   const handleLoginSuccess = (loggedInUser: AuthUser) => {
+    lastActiveSessionRef.current = loggedInUser;
     setUser(loggedInUser);
     toast.success('Welcome back!');
-    navigate(ROUTES.DASHBOARD.APPLICATIONS);
+    navigate(getDefaultHomeRouteForUser(loggedInUser));
   };
 
   return (
@@ -150,12 +167,27 @@ export const AppContent: React.FC = () => {
 
       {/* Authenticated Dashboard Routes */}
       <Route
-        path={ROUTES.DASHBOARD.APPLICATIONS}
+        path={ROUTES.DASHBOARD.WORKSPACE}
         element={
           <ProtectedRoute>
             <MainLayout user={user} onLogout={handleLogout}>
-              <ApplicationListPage />
+              <WorkspaceReadyPage />
             </MainLayout>
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path={ROUTES.DASHBOARD.APPLICATIONS}
+        element={
+          <ProtectedRoute>
+            {isPathPermittedForUser(ROUTES.DASHBOARD.APPLICATIONS, user) ? (
+              <MainLayout user={user} onLogout={handleLogout}>
+                <ApplicationListPage />
+              </MainLayout>
+            ) : (
+              <Navigate to={getDefaultHomeRouteForUser(user)} replace />
+            )}
           </ProtectedRoute>
         }
       />
@@ -164,12 +196,12 @@ export const AppContent: React.FC = () => {
         path={ROUTES.DASHBOARD.USERS}
         element={
           <ProtectedRoute>
-            {user?.role === 'USER' ? (
-              <Navigate to={ROUTES.DASHBOARD.APPLICATIONS} replace />
-            ) : (
+            {isPathPermittedForUser(ROUTES.DASHBOARD.USERS, user) ? (
               <MainLayout user={user} onLogout={handleLogout}>
                 <UserListPage />
               </MainLayout>
+            ) : (
+              <Navigate to={getDefaultHomeRouteForUser(user)} replace />
             )}
           </ProtectedRoute>
         }
@@ -179,9 +211,13 @@ export const AppContent: React.FC = () => {
         path={ROUTES.DASHBOARD.TEMPLATES}
         element={
           <ProtectedRoute>
-            <MainLayout user={user} onLogout={handleLogout}>
-              <TemplateHubPage />
-            </MainLayout>
+            {isPathPermittedForUser(ROUTES.DASHBOARD.TEMPLATES, user) ? (
+              <MainLayout user={user} onLogout={handleLogout}>
+                <TemplateHubPage />
+              </MainLayout>
+            ) : (
+              <Navigate to={getDefaultHomeRouteForUser(user)} replace />
+            )}
           </ProtectedRoute>
         }
       />
@@ -190,9 +226,13 @@ export const AppContent: React.FC = () => {
         path={ROUTES.DASHBOARD.BOT_STUDIO}
         element={
           <ProtectedRoute>
-            <MainLayout user={user} onLogout={handleLogout}>
-              <BotStudioPage />
-            </MainLayout>
+            {isPathPermittedForUser(ROUTES.DASHBOARD.BOT_STUDIO, user) ? (
+              <MainLayout user={user} onLogout={handleLogout}>
+                <BotStudioPage />
+              </MainLayout>
+            ) : (
+              <Navigate to={getDefaultHomeRouteForUser(user)} replace />
+            )}
           </ProtectedRoute>
         }
       />
@@ -201,9 +241,13 @@ export const AppContent: React.FC = () => {
         path={ROUTES.DASHBOARD.BROADCASTING}
         element={
           <ProtectedRoute>
-            <MainLayout user={user} onLogout={handleLogout}>
-              <BroadcastingPage />
-            </MainLayout>
+            {isPathPermittedForUser(ROUTES.DASHBOARD.BROADCASTING, user) ? (
+              <MainLayout user={user} onLogout={handleLogout}>
+                <BroadcastingPage />
+              </MainLayout>
+            ) : (
+              <Navigate to={getDefaultHomeRouteForUser(user)} replace />
+            )}
           </ProtectedRoute>
         }
       />
@@ -212,12 +256,12 @@ export const AppContent: React.FC = () => {
         path={ROUTES.DASHBOARD.META_HEALTH}
         element={
           <ProtectedRoute>
-            {user?.role === 'SUPER_ADMIN' ? (
+            {isPathPermittedForUser(ROUTES.DASHBOARD.META_HEALTH, user) ? (
               <MainLayout user={user} onLogout={handleLogout}>
                 <MetaHealthPage />
               </MainLayout>
             ) : (
-              <Navigate to={ROUTES.DASHBOARD.APPLICATIONS} replace />
+              <Navigate to={getDefaultHomeRouteForUser(user)} replace />
             )}
           </ProtectedRoute>
         }
@@ -227,24 +271,24 @@ export const AppContent: React.FC = () => {
         path={ROUTES.DASHBOARD.GALLERY}
         element={
           <ProtectedRoute>
-            {user?.role === 'SUPER_ADMIN' ? (
+            {isPathPermittedForUser(ROUTES.DASHBOARD.GALLERY, user) ? (
               <MainLayout user={user} onLogout={handleLogout}>
                 <Suspense fallback={<GalleryLoadingFallback />}>
                   <ComponentGalleryPage />
                 </Suspense>
               </MainLayout>
             ) : (
-              <Navigate to={ROUTES.DASHBOARD.APPLICATIONS} replace />
+              <Navigate to={getDefaultHomeRouteForUser(user)} replace />
             )}
           </ProtectedRoute>
         }
       />
 
       {/* Fallback & Redirects */}
-      <Route path="/" element={<Navigate to={ROUTES.DASHBOARD.APPLICATIONS} replace />} />
+      <Route path="/" element={<Navigate to={getDefaultHomeRouteForUser(user)} replace />} />
       <Route
         path="*"
-        element={<NotFoundPage onReturn={() => navigate(ROUTES.DASHBOARD.APPLICATIONS)} />}
+        element={<NotFoundPage onReturn={() => navigate(getDefaultHomeRouteForUser(user))} />}
       />
     </Routes>
   );

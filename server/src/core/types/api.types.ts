@@ -37,6 +37,8 @@ export interface PaginationQuery {
 export interface RequestContext {
   requestId: string;
   tenantId?: string;
+  tenantSlug?: string;
+  dbName?: string;
   userId?: string;
   userRole?: string;
   userEmail?: string;
