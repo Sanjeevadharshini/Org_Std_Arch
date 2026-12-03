@@ -99,10 +99,11 @@ const messageLogSchema = new Schema<MessageLogDocument>(
   }
 );
 
-// Compound indexes for fast query filtering
+// Compound indexes for fast query filtering & webhook/bot lookups
 messageLogSchema.index({ tenantId: 1, status: 1, createdAt: -1 });
 messageLogSchema.index({ tenantId: 1, applicationId: 1, createdAt: -1 });
 messageLogSchema.index({ tenantId: 1, campaignId: 1, createdAt: -1 });
+messageLogSchema.index({ recipientPhone: 1, direction: 1, createdAt: -1 });
 
 export const BroadcastCampaignModel = model<BroadcastCampaignDocument>(
   'BroadcastCampaign',

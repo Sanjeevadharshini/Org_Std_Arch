@@ -67,6 +67,12 @@
   --table-header-bg: #f8fafc;
   --table-row-hover: #f1f5f9;
 
+  /* Code / API Terminal Surface Tokens */
+  --code-bg: #0f172a;
+  --code-header-bg: #1e293b;
+  --code-text: #f8fafc;
+  --code-border: #334155;
+
   /* Custom Sleek Scrollbar Tokens */
   --scrollbar-track: transparent;
   --scrollbar-thumb: rgba(100, 116, 139, 0.28);

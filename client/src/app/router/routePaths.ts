@@ -16,6 +16,7 @@ export const ROUTES = {
     BOT_STUDIO: '/bot-studio',
     BROADCASTING: '/broadcasting',
     MESSAGES: '/messages',
+    ACTIVITY_LOGS: '/activity-logs',
     REPORTS: '/reports',
     GALLERY: '/ui-gallery'
   }

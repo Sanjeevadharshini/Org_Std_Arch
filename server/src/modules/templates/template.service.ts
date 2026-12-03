@@ -9,6 +9,7 @@ import { NotFoundError, ValidationError, ForbiddenError } from '../../utils/erro
 import { env } from '../../config/env.js';
 import { SendTemplateMessagePayload, SendTemplateResponse } from './template.types.js';
 import { MessageLogModel } from '../broadcasting/broadcast.schema.js';
+import { ActivityLogService } from '../activity-logs/activity-log.service.js';
 
 export class TemplateService {
   constructor(
@@ -111,6 +112,7 @@ export class TemplateService {
         name: t.name,
         category: (t.category as any) || 'MARKETING',
         language: t.language || 'en_US',
+        parameterFormat: t.parameter_format === 'NAMED' ? 'NAMED' : 'POSITIONAL',
         status: (t.status as any) || 'APPROVED',
         components: t.components || [],
         applicationId: matchedAppIds[0] || 'COMMON',
@@ -119,6 +121,14 @@ export class TemplateService {
 
       syncedCount++;
     }
+
+    ActivityLogService.record({
+      level: 'INFO',
+      stage: 'TEMPLATE_SYNC',
+      event: 'Meta Templates Synced',
+      message: `Synchronized ${syncedCount} templates from Meta Graph API`,
+      metadata: { count: syncedCount }
+    });
 
     return {
       count: syncedCount,
@@ -212,7 +222,8 @@ export class TemplateService {
    */
   public async sendTemplateMessage(
     payload: SendTemplateMessagePayload,
-    allowedPool?: string[]
+    allowedPool?: string[],
+    source: 'PLAYGROUND' | 'API' | 'BOT' = 'PLAYGROUND'
   ): Promise<SendTemplateResponse> {
     const isSuper = tenantContext.isSuperAdmin();
     const dbName = tenantContext.getDbName();
@@ -234,8 +245,26 @@ export class TemplateService {
       throw new ForbiddenError(`You do not have permission to dispatch messages for application "${app.name}".`);
     }
 
-    // 2. Verify Template exists and is APPROVED
-    const template = await this.getTemplateByName(payload.templateName);
+    // 2. Verify Template exists (by templateName or templateId) and is APPROVED
+    let template: TemplateDocument | null = null;
+    if (payload.templateName) {
+      template = await this.templateRepo.findByName(payload.templateName);
+    } else if (payload.templateId) {
+      const dbTplModel = getScopedModel((await import('./template.schema.js')).TemplateModel, dbName);
+      template = await dbTplModel.findOne({
+        $or: [
+          { metaId: payload.templateId },
+          ...(payload.templateId.match(/^[0-9a-fA-F]{24}$/) ? [{ _id: payload.templateId }] : [])
+        ],
+        isDeleted: { $ne: true }
+      });
+    }
+
+    if (!template) {
+      throw new NotFoundError(`Template "${payload.templateName || payload.templateId || 'unknown'}"`);
+    }
+
+    const resolvedTemplateName = template.name;
     if (template.status !== 'APPROVED') {
       throw new ValidationError(`Template "${template.name}" is currently ${template.status}. Only APPROVED templates can be dispatched.`);
     }
@@ -261,29 +290,62 @@ export class TemplateService {
     // 3. Construct Meta Cloud API components structure
     const components: any[] = [];
 
-    // Body Variables Mapping (e.g. {{1}}, {{2}})
-    if (payload.variables && Object.keys(payload.variables).length > 0) {
-      const sortedKeys = Object.keys(payload.variables).sort((a, b) => Number(a) - Number(b));
-      const parameters = sortedKeys.map((key) => ({
-        type: 'text',
-        text: String(payload.variables![key])
-      }));
+    // Body Variables Mapping (supports both POSITIONAL {{1}}, {{2}} and NAMED {{code}}, {{name}})
+    const bodyComp = template.components?.find((c) => c.type === 'BODY');
+    const bodyTemplateKeys = Array.from((bodyComp?.text || '').matchAll(/\{\{([a-zA-Z0-9_-]+)\}\}/g)).map((m) => m[1]);
+    const isNamedBody = template.parameterFormat === 'NAMED' || bodyTemplateKeys.some((k) => !/^\d+$/.test(k));
 
-      components.push({
-        type: 'body',
-        parameters
-      });
+    if (payload.variables && Object.keys(payload.variables).length > 0) {
+      if (isNamedBody) {
+        const uniqueBodyKeys = bodyTemplateKeys.length > 0
+          ? Array.from(new Set(bodyTemplateKeys))
+          : Object.keys(payload.variables);
+        const parameters = uniqueBodyKeys
+          .filter((key) => payload.variables![key] !== undefined)
+          .map((key) => ({
+            type: 'text',
+            parameter_name: key,
+            text: String(payload.variables![key])
+          }));
+
+        if (parameters.length > 0) {
+          components.push({
+            type: 'body',
+            parameters
+          });
+        }
+      } else {
+        const sortedKeys = Object.keys(payload.variables).sort((a, b) => Number(a) - Number(b));
+        const parameters = sortedKeys.map((key) => ({
+          type: 'text',
+          text: String(payload.variables![key])
+        }));
+
+        components.push({
+          type: 'body',
+          parameters
+        });
+      }
     }
 
     // Header Text Variable or Media URL Mapping
     const headerComp = template.components?.find((c) => c.type === 'HEADER');
     if (headerComp?.format === 'TEXT') {
-      const hasHeaderVariables = /\{\{([a-zA-Z0-9_-]+)\}\}/.test(headerComp.text || '');
-      if (hasHeaderVariables && payload.headerText) {
-        components.push({
-          type: 'header',
-          parameters: [{ type: 'text', text: payload.headerText }]
-        });
+      const headerMatch = (headerComp.text || '').match(/\{\{([a-zA-Z0-9_-]+)\}\}/);
+      if (headerMatch) {
+        const headerVarKey = headerMatch[1];
+        const isNamedHeader = template.parameterFormat === 'NAMED' || !/^\d+$/.test(headerVarKey);
+        const headerValue = payload.headerText || (payload.variables ? payload.variables[headerVarKey] : undefined);
+        if (headerValue) {
+          components.push({
+            type: 'header',
+            parameters: [
+              isNamedHeader
+                ? { type: 'text', parameter_name: headerVarKey, text: String(headerValue) }
+                : { type: 'text', text: String(headerValue) }
+            ]
+          });
+        }
       }
     } else if (payload.headerMediaUrl) {
       const format = (headerComp?.format || 'IMAGE').toLowerCase();
@@ -317,6 +379,31 @@ export class TemplateService {
             parameters: [{ type: format, [format]: { link } }]
           });
         }
+
+        const cardButtonsComp = card.components?.find((cc: any) => cc.type === 'BUTTONS');
+        if (cardButtonsComp && Array.isArray(cardButtonsComp.buttons)) {
+          cardButtonsComp.buttons.forEach((btn: any, btnIdx: number) => {
+            if (btn.type === 'URL' && /\{\{([a-zA-Z0-9_-]+)\}\}/.test(btn.url || '')) {
+              const urlParam = payload.carouselCardUrlParams?.[idx] || payload.buttonUrlParam;
+              if (urlParam) {
+                cardComponents.push({
+                  type: 'button',
+                  sub_type: 'url',
+                  index: btnIdx,
+                  parameters: [{ type: 'text', text: urlParam }]
+                });
+              }
+            } else if (btn.type === 'QUICK_REPLY' && payload.carouselCardButtonPayloads?.[idx]) {
+              cardComponents.push({
+                type: 'button',
+                sub_type: 'quick_reply',
+                index: btnIdx,
+                parameters: [{ type: 'payload', payload: payload.carouselCardButtonPayloads[idx] }]
+              });
+            }
+          });
+        }
+
         return {
           card_index: idx,
           components: cardComponents
@@ -352,7 +439,7 @@ export class TemplateService {
       to: cleanPhone,
       type: 'template',
       template: {
-        name: payload.templateName,
+        name: resolvedTemplateName,
         language: { code: payload.language || template.language || 'en_US' }
       }
     };
@@ -362,6 +449,7 @@ export class TemplateService {
     }
 
     // 4. Dispatch directly to Meta Cloud API
+    const dispatchStart = Date.now();
     try {
       const response = await fetch(`https://graph.facebook.com/${version}/${phoneId}/messages`, {
         method: 'POST',
@@ -381,26 +469,52 @@ export class TemplateService {
         const wamid = json.messages[0].id;
         await scopedMessageLogModel.create({
           tenantId,
-          source: 'PLAYGROUND',
-          campaignTitle: 'Template Playground Test',
+          source,
+          campaignTitle:
+            source === 'PLAYGROUND'
+              ? 'Template Playground Test'
+              : source === 'BOT'
+              ? 'Bot Flow Auto-Reply'
+              : 'Developer API Dispatch',
           applicationId: app.appId,
-          templateName: payload.templateName,
+          templateName: resolvedTemplateName,
           recipientPhone: cleanPhone,
           variables: payload.variables || {},
           headerType,
-          headerContent: payload.headerMediaUrl,
+          headerContent: payload.headerMediaUrl || payload.headerText,
           wamid,
           status: 'SENT',
           retryCount: 0,
           sentAt: new Date()
         });
 
+        const latencyMs = Date.now() - dispatchStart;
+        ActivityLogService.record({
+          level: 'INFO',
+          stage: source === 'BOT' ? 'BOT_RUNTIME' : 'API_DISPATCH',
+          event: `Template Sent (${source})`,
+          message: `Dispatched "${resolvedTemplateName}" to ${cleanPhone}`,
+          applicationId: app.appId,
+          applicationName: app.name,
+          phone: cleanPhone,
+          templateName: resolvedTemplateName,
+          wamid,
+          httpStatus: response.status,
+          latencyMs,
+          code: 'SENT',
+          metadata: { source, variables: payload.variables }
+        });
+
         return {
           success: true,
+          requestId: tenantContext.getRequestId() || `req_${Date.now()}`,
           wamid,
           status: json.messages[0].message_status || 'accepted',
+          applicationId: app.appId,
           recipient: cleanPhone,
-          template: payload.templateName,
+          template: resolvedTemplateName,
+          templateId: template.metaId || template._id?.toString(),
+          source,
           dispatchedAt: new Date().toISOString()
         };
       }
@@ -409,18 +523,37 @@ export class TemplateService {
         const errMsg = `Meta API Error (${json.error.code}): ${json.error.message}`;
         await scopedMessageLogModel.create({
           tenantId,
-          source: 'PLAYGROUND',
-          campaignTitle: 'Template Playground Test',
+          source,
+          campaignTitle:
+            source === 'PLAYGROUND'
+              ? 'Template Playground Test'
+              : source === 'BOT'
+              ? 'Bot Flow Auto-Reply'
+              : 'Developer API Dispatch',
           applicationId: app.appId,
-          templateName: payload.templateName,
+          templateName: resolvedTemplateName,
           recipientPhone: cleanPhone,
           variables: payload.variables || {},
           headerType,
-          headerContent: payload.headerMediaUrl,
+          headerContent: payload.headerMediaUrl || payload.headerText,
           status: 'FAILED',
           failureReason: errMsg,
           retryCount: 0,
           failedAt: new Date()
+        });
+        ActivityLogService.record({
+          level: 'ERROR',
+          stage: 'META_API',
+          event: 'Meta Template Dispatch Failed',
+          message: errMsg,
+          applicationId: app.appId,
+          applicationName: app.name,
+          phone: cleanPhone,
+          templateName: resolvedTemplateName,
+          httpStatus: response.status,
+          latencyMs: Date.now() - dispatchStart,
+          code: String(json.error.code || 'META_ERROR'),
+          metadata: { source, metaError: json.error }
         });
         throw new ValidationError(errMsg);
       }
@@ -428,6 +561,18 @@ export class TemplateService {
       throw new ValidationError('Unexpected response received from Meta Cloud API.');
     } catch (err: any) {
       if (err instanceof ValidationError) throw err;
+      ActivityLogService.record({
+        level: 'ERROR',
+        stage: 'META_API',
+        event: 'Meta API Network Error',
+        message: err.message || 'Failed to dispatch message via Meta Cloud API',
+        applicationId: app.appId,
+        applicationName: app.name,
+        phone: cleanPhone,
+        templateName: resolvedTemplateName,
+        latencyMs: Date.now() - dispatchStart,
+        code: 'META_NETWORK_ERROR'
+      });
       throw new ValidationError(`Failed to dispatch message via Meta Cloud API: ${err.message}`);
     }
   }

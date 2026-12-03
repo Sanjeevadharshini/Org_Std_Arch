@@ -3,8 +3,6 @@ import {
   RefreshCw,
   Send,
   Code2,
-  Copy,
-  Check,
   Search,
   X,
   FileCode2,
@@ -35,7 +33,7 @@ import type { Tenant } from '../../../types/tenant.types';
 import { useDisclosure } from '../../../hooks';
 import { Button, Input, Dropdown, Badge, Skeleton, Modal, Pagination, Tabs, type TabItem } from '../../../components/ui';
 import { StatCard } from '../../../components/data-display';
-import { PageHeader, EmptyState } from '../../../components/common';
+import { PageHeader, EmptyState, ApiIntegrationModal } from '../../../components/common';
 
 export const TemplateHubPage: React.FC = () => {
   const currentUser = authService.getCurrentUser();
@@ -60,6 +58,7 @@ export const TemplateHubPage: React.FC = () => {
 
   // Templates list & live DB stats state
   const [templates, setTemplates] = useState<Template[]>([]);
+  const [allApprovedTemplates, setAllApprovedTemplates] = useState<Template[]>([]);
   const [templateStats, setTemplateStats] = useState<TemplateStats>({
     total: 0,
     approved: 0,
@@ -88,12 +87,11 @@ export const TemplateHubPage: React.FC = () => {
   // Preview Modal state
   const { isOpen: isPreviewOpen, onOpen: onOpenPreview, onClose: onClosePreview } = useDisclosure();
   const [previewTemplate, setPreviewTemplate] = useState<Template | null>(null);
+  const [showSamplePreview, setShowSamplePreview] = useState<boolean>(true);
 
   // Developer API Hub Modal state
   const { isOpen: isApiOpen, onOpen: onOpenApi, onClose: onCloseApi } = useDisclosure();
   const [apiTemplate, setApiTemplate] = useState<Template | null>(null);
-  const [apiTab, setApiTab] = useState<'curl' | 'node'>('curl');
-  const [copiedCode, setCopiedCode] = useState(false);
 
   // ----------------------------------------------------
   // Playground Form State
@@ -145,22 +143,24 @@ export const TemplateHubPage: React.FC = () => {
     setAppFilter(null);
   };
 
-  // Fetch Applications (for selector & tagging)
+  // Fetch Applications & All Approved Templates (for Playground selector & tagging)
   const fetchApplications = useCallback(async () => {
     if (isSuperAdmin && !selectedTenantId) {
       setApplications([]);
+      setAllApprovedTemplates([]);
       return;
     }
     try {
-      const data = await applicationService.getApplications({ limit: 100 });
-      setApplications(data.items);
-      if (data.items.length > 0 && !selectedAppId) {
-        setSelectedAppId(data.items[0].appId);
-      }
+      const [appData, approvedRes] = await Promise.all([
+        applicationService.getApplications({ limit: 100 }),
+        templateService.getTemplates({ status: 'APPROVED', limit: 100 }).catch(() => ({ items: [] as Template[] }))
+      ]);
+      setApplications(appData.items);
+      setAllApprovedTemplates(approvedRes.items || []);
     } catch {
       // Non-blocking
     }
-  }, [isSuperAdmin, selectedTenantId, selectedAppId]);
+  }, [isSuperAdmin, selectedTenantId]);
 
   useEffect(() => {
     fetchApplications();
@@ -202,11 +202,6 @@ export const TemplateHubPage: React.FC = () => {
       } else {
         setStatsLoaded(false);
       }
-
-      // Pre-select first template for playground if none selected
-      if (res.items.length > 0 && !selectedTemplateName) {
-        setSelectedTemplateName(res.items[0].name);
-      }
     } catch (err: unknown) {
       if ((err as any)?.response?.status === 403) {
         window.dispatchEvent(new CustomEvent('auth:session-changed'));
@@ -218,7 +213,7 @@ export const TemplateHubPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [isSuperAdmin, selectedTenantId, page, limit, categoryFilter, statusFilter, appFilter, submittedSearch, selectedTemplateName]);
+  }, [isSuperAdmin, selectedTenantId, page, limit, categoryFilter, statusFilter, appFilter, submittedSearch]);
 
   useEffect(() => {
     fetchTemplates();
@@ -253,20 +248,26 @@ export const TemplateHubPage: React.FC = () => {
 
   // Active selected template in Playground
   const currentPlaygroundTemplate = useMemo(() => {
-    return templates.find((t) => t.name === selectedTemplateName) || templates[0] || null;
-  }, [templates, selectedTemplateName]);
+    if (!selectedTemplateName) return null;
+    return (
+      allApprovedTemplates.find((t) => t.name === selectedTemplateName) ||
+      templates.find((t) => t.name === selectedTemplateName) ||
+      null
+    );
+  }, [allApprovedTemplates, templates, selectedTemplateName]);
 
-  // Extract variables ({{1}}, {{2}}...) from body text
+  // Extract variables ({{1}}, {{2}} or named {{code}}, {{name}}) from body text
   const extractedVariables = useMemo(() => {
     if (!currentPlaygroundTemplate) return [];
     const bodyComp = currentPlaygroundTemplate.components?.find((c) => c.type === 'BODY');
     if (!bodyComp || !bodyComp.text) return [];
 
-    const matches = bodyComp.text.match(/\{\{(\d+)\}\}/g);
-    if (!matches) return [];
+    const matches = Array.from(bodyComp.text.matchAll(/\{\{([a-zA-Z0-9_-]+)\}\}/g)).map((m) => m[1]);
+    if (matches.length === 0) return [];
 
-    const uniqueNums = Array.from(new Set(matches.map((m) => m.replace(/[\{\}]/g, ''))));
-    return uniqueNums.sort((a, b) => Number(a) - Number(b));
+    const uniqueKeys = Array.from(new Set(matches));
+    const allNumeric = uniqueKeys.every((k) => /^\d+$/.test(k));
+    return allNumeric ? uniqueKeys.sort((a, b) => Number(a) - Number(b)) : uniqueKeys;
   }, [currentPlaygroundTemplate]);
 
   // Detect Header Text Variable, Carousel Cards, and Dynamic URL Button in Playground
@@ -291,10 +292,14 @@ export const TemplateHubPage: React.FC = () => {
     if (!currentPlaygroundTemplate) return;
     const bodyComp = currentPlaygroundTemplate.components?.find((c) => c.type === 'BODY');
     const sampleValues = bodyComp?.example?.body_text?.[0] || [];
+    const namedExamples: Record<string, string> = {};
+    (bodyComp?.example?.body_text_named_params || []).forEach((p) => {
+      if (p?.param_name) namedExamples[p.param_name] = p.example || '';
+    });
 
     const initialVars: Record<string, string> = {};
-    extractedVariables.forEach((num, index) => {
-      initialVars[num] = sampleValues[index] || `Sample_${num}`;
+    extractedVariables.forEach((key, index) => {
+      initialVars[key] = namedExamples[key] || sampleValues[index] || `Sample_${key}`;
     });
 
     setDynamicVariables(initialVars);
@@ -302,16 +307,22 @@ export const TemplateHubPage: React.FC = () => {
     // Header text variable example
     const headerComp = currentPlaygroundTemplate.components?.find((c) => c.type === 'HEADER');
     if (headerComp?.format === 'TEXT' && /\{\{([a-zA-Z0-9_-]+)\}\}/.test(headerComp.text || '')) {
-      setHeaderTextVar(headerComp.example?.header_text?.[0] || 'Special Offer');
+      setHeaderTextVar(
+        headerComp.example?.header_text?.[0] ||
+          headerComp.example?.header_text_named_params?.[0]?.example ||
+          'Special Offer'
+      );
     } else {
       setHeaderTextVar('');
     }
 
-    // Header media example if applicable
-    if (headerComp?.format === 'IMAGE') {
-      setHeaderMediaUrl('https://images.unsplash.com/photo-1579208575657-c595a053b9b7?q=80&w=800&auto=format&fit=crop');
+    // Header media example from Meta template DB (or empty if none)
+    if (headerComp?.format === 'IMAGE' || headerComp?.format === 'VIDEO') {
+      const metaHandle = headerComp.example?.header_handle?.[0];
+      setHeaderMediaUrl(metaHandle && /^https?:\/\//i.test(metaHandle) ? metaHandle : '');
     } else if (headerComp?.format === 'DOCUMENT') {
-      setHeaderMediaUrl('https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf');
+      const metaHandle = headerComp.example?.header_handle?.[0];
+      setHeaderMediaUrl(metaHandle && /^https?:\/\//i.test(metaHandle) ? metaHandle : '');
     } else {
       setHeaderMediaUrl('');
     }
@@ -334,8 +345,10 @@ export const TemplateHubPage: React.FC = () => {
   // Switch to Playground with a specific template pre-selected
   const handleOpenPlaygroundWith = (template: Template) => {
     setSelectedTemplateName(template.name);
-    if (template.applicationId && template.applicationId !== 'ALL') {
+    if (template.applicationId && template.applicationId !== 'ALL' && template.applicationId !== 'COMMON') {
       setSelectedAppId(template.applicationId);
+    } else if (!selectedAppId && applications.length > 0) {
+      setSelectedAppId(applications[0].appId);
     }
     setActiveTab('playground');
     window.scrollTo({ top: 380, behavior: 'smooth' });
@@ -344,7 +357,6 @@ export const TemplateHubPage: React.FC = () => {
   // Open Developer API Modal for a template
   const handleOpenApiModal = (template: Template) => {
     setApiTemplate(template);
-    setCopiedCode(false);
     onOpenApi();
   };
 
@@ -399,9 +411,6 @@ export const TemplateHubPage: React.FC = () => {
       setSending(false);
     }
   };
-
-  // Helper to find selected application
-  const activeApp = applications.find((a) => a.appId === selectedAppId) || applications[0];
 
   // Helper to resolve application name
   const getAppName = (appId: string) => {
@@ -514,71 +523,6 @@ export const TemplateHubPage: React.FC = () => {
       text = text.replace(new RegExp(`\\{\\{${key}\\}\\}`, 'g'), val);
     });
     return text;
-  };
-
-  // ----------------------------------------------------
-  // Developer API Hub Code Snippet Generators (cURL & Node.js only)
-  // ----------------------------------------------------
-  const generateCurlCode = (template: Template | null) => {
-    if (!template) return '';
-    const appKey = activeApp?.apiKey || 'app_live_your_secret_key';
-    const appId = activeApp?.appId || template.applicationId || 'your_application_id';
-
-    const sampleVarsJson = JSON.stringify(dynamicVariables, null, 2).replace(/\n/g, '\n    ');
-
-    return `curl -X POST "${window.location.origin}/api/v1/messages/send-template" \\
-  -H "Authorization: Bearer ${appKey}" \\
-  -H "Content-Type: application/json" \\
-  -d '{
-    "applicationId": "${appId}",
-    "recipientPhone": "${recipientPhone || '919876543210'}",
-    "templateName": "${template.name}",
-    "language": "${template.language || 'en_US'}",
-    "variables": ${sampleVarsJson}${headerMediaUrl ? `,\n    "headerMediaUrl": "${headerMediaUrl}"` : ''}
-  }'`;
-  };
-
-  const generateNodeCode = (template: Template | null) => {
-    if (!template) return '';
-    const appKey = activeApp?.apiKey || 'app_live_your_secret_key';
-    const appId = activeApp?.appId || template.applicationId || 'your_application_id';
-
-    return `import axios from 'axios';
-
-async function dispatchWhatsAppTemplate() {
-  try {
-    const response = await axios.post(
-      '${window.location.origin}/api/v1/messages/send-template',
-      {
-        applicationId: '${appId}',
-        recipientPhone: '${recipientPhone || '919876543210'}',
-        templateName: '${template.name}',
-        language: '${template.language || 'en_US'}',
-        variables: ${JSON.stringify(dynamicVariables, null, 8).trim()}${headerMediaUrl ? `,\n        headerMediaUrl: '${headerMediaUrl}'` : ''}
-      },
-      {
-        headers: {
-          Authorization: 'Bearer ${appKey}',
-          'Content-Type': 'application/json'
-        }
-      }
-    );
-
-    console.log('Dispatch Success:', response.data);
-    console.log('Meta WAMID:', response.data.data.wamid);
-  } catch (error) {
-    console.error('Dispatch Failed:', error.response?.data || error.message);
-  }
-}
-
-dispatchWhatsAppTemplate();`;
-  };
-
-  const handleCopyCode = (code: string) => {
-    navigator.clipboard.writeText(code);
-    setCopiedCode(true);
-    toast.success('Code snippet copied to clipboard!');
-    setTimeout(() => setCopiedCode(false), 2000);
   };
 
   return (
@@ -1121,21 +1065,35 @@ dispatchWhatsAppTemplate();`;
                 <Dropdown
                   options={applications.map((a) => ({ label: `${a.name} (${a.appId})`, value: a.appId }))}
                   value={selectedAppId}
-                  onChange={(val) => setSelectedAppId(val || '')}
-                  placeholder="Select Application"
+                  onChange={(val) => {
+                    setSelectedAppId(val || '');
+                    setSelectedTemplateName('');
+                  }}
+                  placeholder="Select Application..."
                 />
               </div>
 
-              {/* Template Selector */}
+              {/* Template Selector (Disabled until Application is selected) */}
               <div>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)', marginBottom: '6px' }}>
                   Meta Template <span style={{ color: 'var(--danger)' }}>*</span>
                 </label>
                 <Dropdown
-                  options={templates.map((t) => ({ label: `${t.name} [${t.category}]`, value: t.name }))}
+                  options={(allApprovedTemplates.length > 0 ? allApprovedTemplates : templates)
+                    .filter((t) => {
+                      if (!selectedAppId) return false;
+                      if (t.applicationId === 'ALL' || t.applicationId === 'COMMON') return true;
+                      if (t.applicationId === selectedAppId) return true;
+                      if (Array.isArray(t.applicationIds) && (t.applicationIds.includes(selectedAppId) || t.applicationIds.includes('COMMON'))) {
+                        return true;
+                      }
+                      return false;
+                    })
+                    .map((t) => ({ label: `${t.name} [${t.category}]`, value: t.name }))}
                   value={selectedTemplateName}
                   onChange={(val) => setSelectedTemplateName(val || '')}
-                  placeholder="Select Template"
+                  placeholder={!selectedAppId ? 'Select Application first...' : 'Select Meta Template...'}
+                  disabled={!selectedAppId}
                 />
               </div>
 
@@ -1396,30 +1354,49 @@ dispatchWhatsAppTemplate();`;
                       lineHeight: 1.45
                     }}
                   >
-                    {/* Header preview if any */}
-                    {headerMediaUrl && (
-                      <div
-                        style={{
-                          marginBottom: '8px',
-                          borderRadius: '6px',
-                          overflow: 'hidden',
-                          backgroundColor: '#e5e7eb',
-                          maxHeight: '120px',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                      >
-                        <img
-                          src={headerMediaUrl}
-                          alt="Header media preview"
-                          onError={(e) => {
-                            (e.target as HTMLElement).style.display = 'none';
-                          }}
-                          style={{ width: '100%', height: 'auto', objectFit: 'cover' }}
-                        />
-                      </div>
-                    )}
+                    {/* Header preview (Media or Text) */}
+                    {(() => {
+                      const pgHeader = currentPlaygroundTemplate?.components?.find((c) => c.type === 'HEADER');
+                      const pgMediaSrc =
+                        headerMediaUrl ||
+                        (pgHeader?.format === 'IMAGE' ? pgHeader?.example?.header_handle?.[0] : undefined);
+                      const pgHeaderText =
+                        pgHeader?.format === 'TEXT' && pgHeader?.text
+                          ? headerTextVar.trim()
+                            ? pgHeader.text.replace(/\{\{([a-zA-Z0-9_-]+)\}\}/g, headerTextVar.trim())
+                            : pgHeader.text
+                          : '';
+
+                      return (
+                        <>
+                          {pgMediaSrc && (
+                            <div
+                              style={{
+                                marginBottom: '8px',
+                                borderRadius: '6px',
+                                overflow: 'hidden',
+                                backgroundColor: 'var(--table-header-bg)',
+                                maxHeight: '130px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center'
+                              }}
+                            >
+                              <img
+                                src={pgMediaSrc}
+                                alt="Header media preview"
+                                style={{ width: '100%', maxHeight: '130px', objectFit: 'cover', display: 'block' }}
+                              />
+                            </div>
+                          )}
+                          {pgHeaderText && (
+                            <div style={{ fontWeight: 700, fontSize: '12.5px', color: '#111827', marginBottom: '5px' }}>
+                              {pgHeaderText}
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
 
                     {/* Live Rendered Body Text */}
                     <div style={{ whiteSpace: 'pre-line', marginBottom: '6px' }}>
@@ -1507,13 +1484,91 @@ dispatchWhatsAppTemplate();`;
       {/* MODAL 1: WHATSAPP CHAT BUBBLE PREVIEW MODAL */}
       {/* ========================================================================= */}
       <Modal isOpen={isPreviewOpen} onClose={onClosePreview} title="WhatsApp Chat Bubble Preview" size="md">
-        {previewTemplate && (
+        {previewTemplate && (() => {
+          const pHeader = previewTemplate.components?.find((c) => c.type === 'HEADER');
+          const pBody = previewTemplate.components?.find((c) => c.type === 'BODY');
+          const pFooter = previewTemplate.components?.find((c) => c.type === 'FOOTER');
+          const pButtons = previewTemplate.components?.find((c) => c.type === 'BUTTONS')?.buttons || [];
+
+          const sampleHeaderImg =
+            showSamplePreview &&
+            pHeader?.format === 'IMAGE' &&
+            pHeader?.example?.header_handle?.[0] &&
+            /^https?:\/\//i.test(pHeader.example.header_handle[0])
+              ? pHeader.example.header_handle[0]
+              : undefined;
+
+          let renderedHeaderText = pHeader?.text || '';
+          if (showSamplePreview && renderedHeaderText) {
+            if (Array.isArray(pHeader?.example?.header_text)) {
+              pHeader.example.header_text.forEach((val, idx) => {
+                renderedHeaderText = renderedHeaderText.replace(new RegExp(`\\{\\{${idx + 1}\\}\\}`, 'g'), val);
+              });
+            }
+            if (Array.isArray(pHeader?.example?.header_text_named_params)) {
+              pHeader.example.header_text_named_params.forEach((p) => {
+                if (p?.param_name && p?.example) {
+                  renderedHeaderText = renderedHeaderText.replace(
+                    new RegExp(`\\{\\{${p.param_name}\\}\\}`, 'g'),
+                    p.example
+                  );
+                }
+              });
+            }
+          }
+
+          let renderedBodyText = pBody?.text || '';
+          if (showSamplePreview && renderedBodyText) {
+            if (Array.isArray(pBody?.example?.body_text?.[0])) {
+              pBody.example.body_text[0].forEach((val, idx) => {
+                renderedBodyText = renderedBodyText.replace(new RegExp(`\\{\\{${idx + 1}\\}\\}`, 'g'), val);
+              });
+            }
+            if (Array.isArray(pBody?.example?.body_text_named_params)) {
+              pBody.example.body_text_named_params.forEach((p) => {
+                if (p?.param_name && p?.example) {
+                  renderedBodyText = renderedBodyText.replace(
+                    new RegExp(`\\{\\{${p.param_name}\\}\\}`, 'g'),
+                    p.example
+                  );
+                }
+              });
+            }
+          }
+
+          return (
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-              <Badge variant="info">{previewTemplate.category}</Badge>
-              <Badge variant="neutral">{previewTemplate.language}</Badge>
-              <Badge variant="success">{previewTemplate.status}</Badge>
-              <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{previewTemplate.name}</span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '14px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <Badge variant="info">{previewTemplate.category}</Badge>
+                <Badge variant="neutral">{previewTemplate.language}</Badge>
+                <Badge variant="success">{previewTemplate.status}</Badge>
+                <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-primary)' }}>{previewTemplate.name}</span>
+              </div>
+
+              <label
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                  color: 'var(--text-primary)',
+                  cursor: 'pointer',
+                  padding: '4px 10px',
+                  borderRadius: '8px',
+                  backgroundColor: showSamplePreview ? 'var(--primary-light)' : 'var(--table-header-bg)',
+                  border: `1px solid ${showSamplePreview ? 'var(--primary-border)' : 'var(--border)'}`
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={showSamplePreview}
+                  onChange={(e) => setShowSamplePreview(e.target.checked)}
+                  style={{ accentColor: 'var(--primary)', cursor: 'pointer' }}
+                />
+                <span>Show Sample Variables</span>
+              </label>
             </div>
 
             {/* Bubble Container */}
@@ -1538,21 +1593,36 @@ dispatchWhatsAppTemplate();`;
                 }}
               >
                 {/* Header text or media */}
-                {previewTemplate.components?.find((c) => c.type === 'HEADER') && (
-                  <div style={{ fontWeight: 700, fontSize: '13.5px', color: '#111827', marginBottom: '6px' }}>
-                    {previewTemplate.components.find((c) => c.type === 'HEADER')?.text || `[${previewTemplate.components.find((c) => c.type === 'HEADER')?.format} Header]`}
-                  </div>
+                {pHeader && (
+                  sampleHeaderImg ? (
+                    <img
+                      src={sampleHeaderImg}
+                      alt="Template header sample"
+                      style={{
+                        width: '100%',
+                        maxHeight: '170px',
+                        objectFit: 'cover',
+                        borderRadius: '8px',
+                        marginBottom: '8px',
+                        display: 'block'
+                      }}
+                    />
+                  ) : (
+                    <div style={{ fontWeight: 700, fontSize: '13.5px', color: '#111827', marginBottom: '6px' }}>
+                      {renderedHeaderText || `[${pHeader.format} Header]`}
+                    </div>
+                  )
                 )}
 
                 {/* Body Text */}
                 <div style={{ whiteSpace: 'pre-line', marginBottom: '6px' }}>
-                  {previewTemplate.components?.find((c) => c.type === 'BODY')?.text || ''}
+                  {renderedBodyText}
                 </div>
 
                 {/* Footer Text */}
-                {previewTemplate.components?.find((c) => c.type === 'FOOTER')?.text && (
+                {pFooter?.text && (
                   <div style={{ fontSize: '11px', color: '#6b7280', marginBottom: '6px' }}>
-                    {previewTemplate.components.find((c) => c.type === 'FOOTER')?.text}
+                    {pFooter.text}
                   </div>
                 )}
 
@@ -1563,9 +1633,9 @@ dispatchWhatsAppTemplate();`;
                 </div>
 
                 {/* Buttons */}
-                {previewTemplate.components?.find((c) => c.type === 'BUTTONS')?.buttons && (
+                {pButtons.length > 0 && (
                   <div style={{ borderTop: '1px solid #e5e7eb', marginTop: '10px', paddingTop: '6px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    {previewTemplate.components.find((c) => c.type === 'BUTTONS')?.buttons?.map((b, idx) => (
+                    {pButtons.map((b, idx) => (
                       <div key={idx} style={{ textAlign: 'center', fontSize: '12px', fontWeight: 600, color: '#00a884', padding: '4px 0' }}>
                         {b.text}
                       </div>
@@ -1591,133 +1661,24 @@ dispatchWhatsAppTemplate();`;
               </Button>
             </div>
           </div>
-        )}
+          );
+        })()}
       </Modal>
 
       {/* ========================================================================= */}
-      {/* MODAL 2: DEVELOPER API HUB MODAL (cURL & Node.js only) */}
+      {/* MODAL 2: UNIFIED DEVELOPER API INTEGRATION MODAL (Node.js & cURL) */}
       {/* ========================================================================= */}
-      <Modal isOpen={isApiOpen} onClose={onCloseApi} title="Developer API Hub (1-Click Integration)" size="lg">
-        {apiTemplate && (
-          <div>
-            <div style={{ marginBottom: '14px' }}>
-              <p style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
-                Consuming applications (e.g. <strong>{getAppName(apiTemplate.applicationId)}</strong>) can trigger this template directly from their backend using these pre-configured code snippets:
-              </p>
-            </div>
-
-            {/* Language Switcher Tabs (cURL & Node.js ONLY as requested) */}
-            <div
-              style={{
-                display: 'flex',
-                gap: '8px',
-                padding: '4px',
-                backgroundColor: 'var(--table-header-bg)',
-                borderRadius: '8px',
-                width: 'fit-content',
-                marginBottom: '12px'
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => setApiTab('curl')}
-                style={{
-                  padding: '6px 14px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  fontSize: '12.5px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  backgroundColor: apiTab === 'curl' ? 'var(--primary)' : 'transparent',
-                  color: apiTab === 'curl' ? '#ffffff' : 'var(--text-muted)'
-                }}
-              >
-                cURL Command
-              </button>
-              <button
-                type="button"
-                onClick={() => setApiTab('node')}
-                style={{
-                  padding: '6px 14px',
-                  borderRadius: '6px',
-                  border: 'none',
-                  fontSize: '12.5px',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  backgroundColor: apiTab === 'node' ? 'var(--primary)' : 'transparent',
-                  color: apiTab === 'node' ? '#ffffff' : 'var(--text-muted)'
-                }}
-              >
-                Node.js (Axios)
-              </button>
-            </div>
-
-            {/* Code Block */}
-            <div
-              style={{
-                position: 'relative',
-                backgroundColor: '#0f172a',
-                color: '#f8fafc',
-                borderRadius: '8px',
-                padding: '16px',
-                fontSize: '12px',
-                fontFamily: 'monospace',
-                overflowX: 'auto',
-                lineHeight: 1.6,
-                maxHeight: '340px'
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => handleCopyCode(apiTab === 'curl' ? generateCurlCode(apiTemplate) : generateNodeCode(apiTemplate))}
-                style={{
-                  position: 'absolute',
-                  top: '12px',
-                  right: '12px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  backgroundColor: copiedCode ? 'var(--success)' : '#1e293b',
-                  color: '#ffffff',
-                  border: 'none',
-                  borderRadius: '6px',
-                  padding: '6px 10px',
-                  fontSize: '11px',
-                  fontWeight: 600,
-                  cursor: 'pointer'
-                }}
-              >
-                {copiedCode ? <Check size={13} /> : <Copy size={13} />}
-                <span>{copiedCode ? 'Copied!' : 'Copy Code'}</span>
-              </button>
-
-              <pre style={{ margin: 0, whiteSpace: 'pre' }}>
-                {apiTab === 'curl' ? generateCurlCode(apiTemplate) : generateNodeCode(apiTemplate)}
-              </pre>
-            </div>
-
-            {/* Key notice */}
-            <div
-              style={{
-                marginTop: '14px',
-                padding: '10px 14px',
-                backgroundColor: 'var(--table-header-bg)',
-                borderRadius: '6px',
-                fontSize: '12px',
-                color: 'var(--text-muted)'
-              }}
-            >
-              🔐 Replace <code style={{ color: 'var(--primary)', fontWeight: 600 }}>app_live_key</code> with your production API key configured in Applications Hub.
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '16px' }}>
-              <Button variant="outline" onClick={onCloseApi}>
-                Done
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <ApiIntegrationModal
+        isOpen={isApiOpen}
+        onClose={onCloseApi}
+        rootTemplate={apiTemplate}
+        application={
+          apiTemplate
+            ? applications.find((a) => a.appId === apiTemplate.applicationId) || null
+            : null
+        }
+        showCallbackTab={false}
+      />
         </>
       )}
     </div>

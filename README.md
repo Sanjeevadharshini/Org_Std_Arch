@@ -1,55 +1,3 @@
-# Triune Enterprise SaaS Starter (TES v1.0)
-
-A commercial, production-ready MERN (React + Node.js + Express + TypeScript + MongoDB) architecture and reusable starter repository built for multi-tenant SaaS products.
-
----
-
-## 🚀 Quick Start (In 3 Minutes)
-
-### 1. Backend Server Setup
-```bash
-cd server
-npm run seed    # Seeds demo tenant and default test users
-npm run dev     # Starts Express server on http://localhost:5000
-```
-
-### 2. Frontend Client Setup
-```bash
-cd client
-npm run dev     # Starts Vite client on http://localhost:3000
-```
-
-### 3. Demo Credentials
-Open `http://localhost:3000` and sign in:
-- **Email:** `admin@triunedemo.com`
-- **Password:** `Admin@123`
-- **Tenant Slug:** `triune-demo`
-
----
-
-## 📚 Complete Developer Manuals
-
-The full architecture documentation is organized into 7 modular guides:
-
-- [**01. Initial Setup & Quickstart Guide**](docs/manual/01_INITIAL_SETUP.md) — Node version, environment variables (`.env`), database seeding, and running development servers.
-- [**02. Architecture & Folder Structure Deep-Dive**](docs/manual/02_ARCHITECTURE_AND_FOLDER_STRUCTURE.md) — Decoupled Clean Architecture, project folder layout, backend 6-layer structure, and frontend organization.
-- [**03. Standard Response Contract & Refresh Flow**](docs/manual/03_STANDARD_RESPONSE_AND_REFRESH_FLOW.md) — Standard success/error JSON response envelopes and 401 silent token refresh implementation for Web & Mobile (Flutter).
-- [**04. Multi-Tenancy & Enterprise Security Architecture**](docs/manual/04_MULTI_TENANCY_AND_SECURITY.md) — Multi-tenant isolation (`AsyncLocalStorage`), Tenant Resolver, role-based authorization (RBAC), and security controls.
-- [**05. Backend Feature Creation Guide**](docs/manual/05_BACKEND_FEATURE_GUIDE.md) — Step-by-step blueprint to build new backend features using the 6-layer architecture with a complete Course module example.
-- [**06. Frontend Feature Guide & Enterprise UI System**](docs/manual/06_FRONTEND_FEATURE_AND_UI_SYSTEM.md) — Atomic UI components, dark mode design tokens, responsive layout rules, and complete Course frontend view walkthrough.
-- [**07. API Testing with Bruno**](docs/manual/07_API_TESTING_WITH_BRUNO.md) — Git-tracked YAML OpenCollection, environment configurations, and automatic token capture workflows.
-
----
-
-## 🛠 Tech Stack
-
-- **Backend:** Node.js, Express, TypeScript (NodeNext), MongoDB (Mongoose), Zod, Bcrypt, JWT.
-- **Frontend:** React 18, Vite, TypeScript, React Router DOM, SweetAlert2, Sonner, Lucide React, Pure CSS Variables Theme Engine.
-- **API Client:** Bruno Git-Native OpenCollection (`docs/bruno/`).
-- **Observability:** Dual-File Rotating Logger (`server/logs/`).
-
----
-
 ## 🤖 Global AI & Developer Instructions (Strict Architectural Enforcement)
 
 > **MANDATORY FOR ALL DEVELOPERS & AI CODING ASSISTANTS:**  
@@ -72,21 +20,23 @@ The full architecture documentation is organized into 7 modular guides:
   - **NEVER guess or pass nonexistent props** (e.g., do NOT pass `currentPage` instead of `page`, `action` instead of `actionText`/`onAction`, `leftIcon` instead of `icon`, or `subtitle` instead of `description`).
   - Ensure all required and optional props strictly match the component definition to prevent compile-time TypeScript squiggles, runtime bugs, and breaking interface drift.
 
-### 3. 🛡️ Backend 6-Layer Architecture (Strict DDD Isolation)
+### 3. 🛡️ Backend 7-File Architecture (Strict DDD Isolation)
 Every backend module in `server/src/modules/<feature>/` must strictly implement the 7-file Domain-Driven Design standard:
 $$\text{types.ts} \longrightarrow \text{schema.ts} \longrightarrow \text{repository.ts} \longrightarrow \text{validator.ts} \longrightarrow \text{service.ts} \longrightarrow \text{controller.ts} \longrightarrow \text{routes.ts}$$
 
-- **Repository Layer Rule:** Controllers and Services must NEVER query Mongoose models directly. All database access must extend and go through `BaseTenantRepository<T>`.
+- **Repository Layer Rule:** Controllers and Services must NEVER query Mongoose models directly. All tenant-scoped database access must go through `BaseTenantRepository<T>` (`this.activeModel`) or `getScopedModel(..., dbName)`.
+- **Tenant-Only Schema Rule:** Tenant-only schemas (`applications`, `metahealths`, `templates`, `botflows`, `broadcast_campaigns`, `message_logs`) must declare `autoCreate: false, autoIndex: false` so Master DB (`ttm_message_master_hub`) never creates empty `0 B` collections.
 - **Zod Validation Rule:** All incoming request bodies, queries, and route params must be strictly validated via Zod schemas in `validate.middleware.ts` before executing controller logic.
-- **Unified Response Envelope:** All successful HTTP responses must use `ApiResponse.success` or `ApiResponse.paginated`. All errors must throw custom typed errors (`ValidationError` [400], `UnauthorizedError` [401], `ForbiddenError` [403], `NotFoundError` [404], `ConflictError` [409], `TooManyRequestsError` [429]) caught by `error.middleware.ts`.
+- **Unified Response Envelope:** All successful HTTP responses must use `ResponseHelper.success` / `ResponseHelper.created` matching the unified `ApiResponse<T, M>` contract (single `ApiResponse` type; no separate `PaginatedResponse` or client-side `|| []` / `?? data.length` guessing). All errors must throw custom typed errors (`ValidationError` [400], `UnauthorizedError` [401], `ForbiddenError` [403], `NotFoundError` [404], `ConflictError` [409], `TooManyRequestsError` [429]) caught by `error.middleware.ts`.
 
 ### 4. 🌐 Unified Web & Mobile API Policy
 - A single API endpoint must serve both Web (React) and Mobile (Flutter) clients whenever the underlying business flow is identical.
-- Never create duplicate endpoints (e.g., `/api/web/...` vs `/api/mobile/...`) unless a feature is strictly mobile-exclusive (e.g., device push tokens).
+- Never create duplicate endpoints unless a feature is strictly mobile-exclusive (e.g., device push tokens).
 
-### 5. 🏢 Multi-Tenancy & Automatic Document Scoping
-- Tenant context is managed automatically via `AsyncLocalStorage` and `BaseTenantRepository<T>`.
-- Never manually leak or bypass `{ tenantId, isDeleted: false }` scoping in database queries. Cross-tenant queries are restricted exclusively to `SUPER_ADMIN`.
+### 5. 🏢 Dedicated-DB Multi-Tenancy & Scoping
+- **Master DB (`ttm_message_master_hub`):** Stores `tenants`, `users` (`SUPER_ADMIN`), and `user_directory` (email-to-tenant routing).
+- **Dedicated Tenant DBs (`ttm_message_<keyword>_hub`):** Stores all tenant-scoped data (`users`, `applications`, `metahealths`, `templates`, `botflows`, `broadcast_campaigns`, `message_logs`).
+- Tenant context is managed automatically via `AsyncLocalStorage` (`tenantContext`), `BaseTenantRepository<T>`, and `x-tenant-id` header switching for `SUPER_ADMIN`.
 
 ### 6. 🔍 Search, Filter & Empty State Architecture (Zero Generic "No Data" Screen)
 Every data list, table, and catalog screen must strictly implement the dual-state empty feedback architecture:
@@ -115,24 +65,18 @@ Every data list, table, and catalog screen must strictly implement the dual-stat
 - **Strict Boolean Query Sanitization:**
   - Backend controllers and Zod schemas must use `booleanQuerySchema` from `common.schemas.ts` using `z.preprocess` to safely handle `'true'`, `true`, `'1'`, `1` -> `true` and `'false'`, `false`, `'0'`, `0` -> `false`. Never compare `isActive === 'true'` on a coerced boolean.
 
-### 8. 🛡️ Role-Based Access Control (RBAC) & Multi-Tab Reactive Session Sync
-- **3-Role Authority Boundaries:**
-  - `SUPER_ADMIN` (Platform Owner): Full global access across all tenants, applications, webhooks, account health, UI gallery, and templates.
-  - `TENANT_ADMIN` (Company / Projects Owner): Manages own tenant applications and application users (`USER`). Cannot register/edit applications or view Account Health/UI Gallery.
-  - `USER` (Project Team Member): Assigned to specific applications. Strictly restricted to view-only application details, assigned templates, and live message dispatch playground.
-- **Defensive In-Component Route Guards:**
-  - Always guard restricted pages with an immediate check:
-    ```tsx
-    if (currentUser?.role === 'USER') {
-      return <Navigate to="/applications" replace />;
-    }
-    ```
-- **Action & Visibility Matrix:**
-  - Add/Register buttons, Edit buttons, Delete buttons, Status toggles, and Regenerate Key buttons must be hidden for unauthorized roles.
-  - Non-SuperAdmin roles access a read-only modal (Eye icon) to inspect application details and webhook URLs.
-- **Multi-Tab Reactive Sync:**
-  - When a user logs in, logs out, or switches accounts in any browser tab, an `auth:session-changed` custom event and `storage` event are broadcasted.
-  - Background tabs automatically sync session state without requiring page reload; if a tab is on a route forbidden for the newly active role, it instantly redirects to `/applications`.
+### 8. 🛡️ 5-Tier RBAC, Central Navigation & Multi-Tab Session Sync
+- **5-Tier Role Hierarchy:**
+  - `SUPER_ADMIN`: Platform owner (`system_root`), manages tenants (`Tenants` tab), platform Super Admins, and switches workspaces via `x-tenant-id`.
+  - `TENANT_OWNER`: Dedicated tenant DB owner; manages Admins, Developers, Marketing users, Applications, Meta Health, Templates, Bot Studio, Broadcasting, and Messages.
+  - `TENANT_ADMIN`: Operations & team admin; manages Developers/Marketing users and day-to-day operations.
+  - `TENANT_TECH`: Technical/Developer role; manages Applications, Meta Health, Templates, Bot Studio, and Messages (blocked from Bulk Broadcasting & User Management).
+  - `TENANT_MARKETING`: Restricted campaign operator; sees only `assignedApplications` and screens enabled in `restrictions.allowedTabs`, with optional `dailySendLimit`.
+- **Single Source of Truth Navigation (`client/src/config/navigation.config.ts`):**
+  - Navbar loops, route guards, home-route redirects, and Marketing tab restrictions are all driven centrally by `APP_SCREENS` and `canAccessScreen` / `canAccessScreenTab`.
+- **Multi-Tab Reactive Sync & Clean Fallbacks:**
+  - `auth:session-changed` and `storage` events keep tabs in sync without duplicate login/logout toasts.
+  - **Zero Guessing / `'N/A'` Display Rule:** Never invent fallback values (`|| []`, `?? data.length`) when API fields or stats fail/are absent; display `'N/A'` in UI readouts.
 
 ### 9. ⚡ Developer API Code Snippets (cURL & Node.js Only)
 - In developer code modal dialogs and hubs:
@@ -144,33 +88,3 @@ Every data list, table, and catalog screen must strictly implement the dual-stat
 - Dummy mock arrays, fake timeouts, or simulated API responses in feature pages are strictly prohibited.
 
 ---
-
-## 🗺️ TTM Message Hub — Screen-by-Screen Build Roadmap & 5-Tier RBAC Plan
-
-> **Architecture Direction:** Phase 1 covers internal multi-app operations (`Matrimony`, `EduSync`, `VCard` — external apps run their own cron jobs and call Hub APIs) with a single tenant DB. Phase 2 scales to a commercial multi-tenant SaaS with dedicated DB provisioning per tenant.  
-> **Visual Screen Plan:** [`dev-files/whatsapp-api-roadmap/TTM_MESSAGE_HUB_SCREEN_PLAN.html`](dev-files/whatsapp-api-roadmap/TTM_MESSAGE_HUB_SCREEN_PLAN.html)
-
-### 1. 5-Tier Role Hierarchy (Target RBAC Upgrade)
-
-| Display Name | Code Role | Scope & Access |
-| :--- | :--- | :--- |
-| **Platform Super Admin** | `SUPER_ADMIN` | Cross-DB platform owner — SaaS tenant onboarding, DB provisioning, billing, global health |
-| **Tenant Owner** | `TENANT_OWNER` | Dedicated DB owner — full tenant access, Meta WABA health, billing, user management |
-| **Tenant Admin** | `TENANT_ADMIN` | Dedicated DB ops admin — apps, templates, bot studio, broadcasts, E2E messages, reports, marketing restrictions |
-| **Tenant Developer** | `TENANT_TECH` | Dedicated DB technical — apps/API keys, webhooks, templates & playground, bot studio, E2E messages *(no bulk broadcasts or billing)* |
-| **Tenant Marketing** | `TENANT_MARKETING` | Dedicated DB restricted — approved templates, bulk Excel broadcasts, dispatch tracker, customer chat view, filtered reports *(user-level app/tab/limit locks)* |
-
-### 2. Phase 1 Screen-by-Screen Build Order
-
-1. **Screen 1 — Login, 5-Role Hierarchy & Route Guards (`/login`)**: Update backend/frontend roles (`SUPER_ADMIN`, `TENANT_OWNER`, `TENANT_ADMIN`, `TENANT_TECH`, `TENANT_MARKETING`), role-based landing redirect, sidebar visibility, and route guards.
-2. **Screen 2 — Usage, Cost & Health Dashboard (`/overview`)**: Merge/upgrade Meta health with App-wise & Category-wise (`Marketing`, `Utility`, `Authentication`, `Service`) message volume and cost analytics.
-3. **Screen 3 — Applications & Webhook Hub (`/applications`)**: Multi-app registration (`Matrimony`, `EduSync`, `VCard`), API key management, webhook configuration, and role-scoped visibility.
-4. **Screen 4 — Templates & Playground (`/templates`)**: Meta template sync, variable mapping, and live test dispatch playground for Developers and Admins.
-5. **Screen 5 — 24-Hr Bot Flow Studio (`/bot-studio`)**: Interactive button/keyword reply flows, fallback template triggers, and 24-hour customer service window handling.
-6. **Screen 6 — User Management & Restrictions (`/users`)**: Manage team members with granular per-user restrictions for `TENANT_MARKETING` (allowed apps, tabs, and daily send limits).
-7. **Screen 7 & 8 — Broadcasting, Bulk Excel Hub & Dispatch Tracker (`/broadcasting`)**: Excel upload, variable validation, scheduled/queued dispatch, and live delivery/read/failed tracker *(Owner + Admin + Marketing only; blocked for Dev)*.
-8. **Screen 9 — End-to-End Messages & Customer Chat View (`/messages`)**: Wire existing `messages` module to `/messages` with source filtering (`Playground`, `Broadcast`, `API`, `Inbound`), inbound reply classification, and phone-number-based recent/paginated chat history.
-9. **Screen 10 — Reports & Cost Export (`/reports`)**: App-wise, category-wise, and campaign-wise delivery & Meta cost reports with CSV/Excel export.
-10. Contacts by grouping- unique
-
-

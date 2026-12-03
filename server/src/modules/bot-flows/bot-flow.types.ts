@@ -22,9 +22,11 @@ export interface ISubTemplate {
   headerType: SubTemplateHeaderType;
   headerText?: string;
   headerMediaUrl?: string;
-  bodyText: string;
+  bodyText?: string;
   footerText?: string;
-  childButtons: ISubTemplateButton[];
+  linkedTemplateName?: string;
+  linkedFlowId?: string;
+  childButtons?: ISubTemplateButton[];
   variables?: string[];
   sampleVariables?: Record<string, string>;
 }

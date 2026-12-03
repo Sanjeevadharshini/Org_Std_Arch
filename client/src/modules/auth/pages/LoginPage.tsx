@@ -1,20 +1,22 @@
-import React, { useState, useEffect } from 'react';
-import { Eye, EyeOff, AlertCircle } from 'lucide-react';
-import { toast } from 'sonner';
-import { authService } from '../../../services/auth.service';
-import { getErrorMessage } from '../../../services/api';
-import { isValidEmail } from '../../../utils';
-import { Button } from '../../../components/ui/Button/Button';
-import { Input } from '../../../components/ui/Input/Input';
-import type { AuthUser } from '../../../types/auth.types';
+import React, { useState, useEffect } from "react";
+import { Eye, EyeOff, AlertCircle } from "lucide-react";
+import { toast } from "sonner";
+import { authService } from "../../../services/auth.service";
+import { getErrorMessage } from "../../../services/api";
+import { isValidEmail } from "../../../utils";
+import { Button } from "../../../components/ui/Button/Button";
+import { Input } from "../../../components/ui/Input/Input";
+import type { AuthUser } from "../../../types/auth.types";
 
 interface LoginPageProps {
   onLoginSuccess: (user: AuthUser) => void;
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
-  const [email, setEmail] = useState('superadmin@triune.com');
-  const [password, setPassword] = useState('Admin@123');
+  // const [defaultEmail, defaultPass] = ["superadmin@triune.com", "Admin@123"];
+  const [defaultEmail, defaultPass] = ["owner@gmail.com", "123456789"];
+  const [email, setEmail] = useState(defaultEmail);
+  const [password, setPassword] = useState(defaultPass);
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,10 +24,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
   useEffect(() => {
-    const sessionExpired = sessionStorage.getItem('triune_session_expired');
+    const sessionExpired = sessionStorage.getItem("triune_session_expired");
     if (sessionExpired) {
-      sessionStorage.removeItem('triune_session_expired');
-      const message = 'Your session has timed out. Please sign in again.';
+      sessionStorage.removeItem("triune_session_expired");
+      const message = "Your session has timed out. Please sign in again.";
       setError(message);
       toast.info(message);
     }
@@ -38,20 +40,22 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     let hasError = false;
 
     if (!email.trim()) {
-      setEmailError('Email address is required.');
+      setEmailError("Email address is required.");
       hasError = true;
     } else if (!isValidEmail(email)) {
-      setEmailError('Please enter a valid email address (e.g. name@domain.com).');
+      setEmailError(
+        "Please enter a valid email address (e.g. name@domain.com).",
+      );
       hasError = true;
     } else {
       setEmailError(null);
     }
 
     if (!password) {
-      setPasswordError('Password is required.');
+      setPasswordError("Password is required.");
       hasError = true;
     } else if (password.length < 6) {
-      setPasswordError('Password must be at least 6 characters.');
+      setPasswordError("Password must be at least 6 characters.");
       hasError = true;
     } else {
       setPasswordError(null);
@@ -64,12 +68,15 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     try {
       const data = await authService.login({
         email,
-        password
+        password,
       });
 
       onLoginSuccess(data.user);
     } catch (err: unknown) {
-      const message = getErrorMessage(err, 'Login failed. Please check your credentials.');
+      const message = getErrorMessage(
+        err,
+        "Login failed. Please check your credentials.",
+      );
       setError(message);
     } finally {
       setLoading(false);
@@ -79,30 +86,42 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   return (
     <div
       style={{
-        display: 'flex',
-        minHeight: '100vh',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: '20px',
-        backgroundColor: 'var(--bg-page)'
+        display: "flex",
+        minHeight: "100vh",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "20px",
+        backgroundColor: "var(--bg-page)",
       }}
     >
       <div
         style={{
-          width: '100%',
-          maxWidth: '420px',
-          background: 'var(--bg-surface)',
-          padding: '36px',
-          borderRadius: '12px',
-          border: '1px solid var(--border)',
-          boxShadow: 'var(--card-shadow)'
+          width: "100%",
+          maxWidth: "420px",
+          background: "var(--bg-surface)",
+          padding: "36px",
+          borderRadius: "12px",
+          border: "1px solid var(--border)",
+          boxShadow: "var(--card-shadow)",
         }}
       >
-        <div style={{ textAlign: 'center', marginBottom: '28px' }}>
-          <h2 style={{ fontSize: '24px', fontWeight: 700, color: 'var(--text-primary)' }}>
+        <div style={{ textAlign: "center", marginBottom: "28px" }}>
+          <h2
+            style={{
+              fontSize: "24px",
+              fontWeight: 700,
+              color: "var(--text-primary)",
+            }}
+          >
             TTM Message Hub
           </h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginTop: '6px' }}>
+          <p
+            style={{
+              color: "var(--text-muted)",
+              fontSize: "14px",
+              marginTop: "6px",
+            }}
+          >
             Enterprise WhatsApp Cloud API Gateway
           </p>
         </div>
@@ -114,7 +133,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          style={{ display: "flex", flexDirection: "column", gap: "16px" }}
+        >
           <Input
             label="Email Address"
             type="email"
@@ -125,12 +148,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               if (emailError) setEmailError(null);
             }}
             error={emailError || undefined}
-            placeholder="superadmin@triune.com"
+            placeholder="demo@triune.com"
           />
 
           <Input
             label="Password"
-            type={showPassword ? 'text' : 'password'}
+            type={showPassword ? "text" : "password"}
             value={password}
             required
             onChange={(e) => {
@@ -143,7 +166,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               <button
                 type="button"
                 tabIndex={-1}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-label={showPassword ? "Hide password" : "Show password"}
                 onClick={() => setShowPassword((prev) => !prev)}
                 className="input-eye-btn"
               >
@@ -156,55 +179,68 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             type="submit"
             variant="primary"
             loading={loading}
-            style={{ width: '100%', padding: '12px', marginTop: '8px' }}
+            style={{ width: "100%", padding: "12px", marginTop: "8px" }}
           >
-            {loading ? 'Signing in...' : 'Sign In'}
+            {loading ? "Signing in..." : "Sign In"}
           </Button>
         </form>
 
         <div
           style={{
-            marginTop: '24px',
-            padding: '14px',
-            background: 'var(--table-header-bg)',
-            border: '1px solid var(--border)',
-            borderRadius: '6px',
-            fontSize: '12px',
-            color: 'var(--text-muted)'
+            marginTop: "24px",
+            padding: "14px",
+            background: "var(--table-header-bg)",
+            border: "1px solid var(--border)",
+            borderRadius: "6px",
+            fontSize: "12px",
+            color: "var(--text-muted)",
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-            <strong style={{ color: 'var(--text-primary)' }}>🛡️ Master Seed Account:</strong>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: "6px",
+            }}
+          >
+            <strong style={{ color: "var(--text-primary)" }}>
+              🛡️ Master Seed Account:
+            </strong>
             <button
               type="button"
               onClick={() => {
-                setEmail('superadmin@triune.com');
-                setPassword('Admin@123');
+                setEmail(defaultEmail);
+                setPassword(defaultPass);
                 setEmailError(null);
                 setPasswordError(null);
                 setError(null);
               }}
               style={{
-                fontSize: '11px',
-                color: 'var(--primary)',
+                fontSize: "11px",
+                color: "var(--primary)",
                 fontWeight: 600,
-                background: 'none',
-                border: 'none',
-                cursor: 'pointer',
-                padding: 0
+                background: "none",
+                border: "none",
+                cursor: "pointer",
+                padding: 0,
               }}
             >
-              Fill Super Admin
+              Fill Credentials
             </button>
           </div>
           <div>
-            Email: <code style={{ color: 'var(--text-primary)', fontWeight: 600 }}>superadmin@triune.com</code>
+            Email:{" "}
+            <code style={{ color: "var(--text-primary)", fontWeight: 600 }}>
+              {defaultEmail}
+            </code>
           </div>
-          <div style={{ marginTop: '2px' }}>
-            Password: <code>Admin@123</code>
+          <div style={{ marginTop: "2px" }}>
+            Password: <code>{defaultPass}</code>
           </div>
-          <div style={{ marginTop: '4px', fontSize: '11px' }}>
-            Tenant owners & team members sign in directly with their assigned email — their dedicated workspace DB resolves automatically.
+          <div style={{ marginTop: "4px", fontSize: "11px" }}>
+            Tenant owners & team members sign in directly with their assigned
+            email — their dedicated workspace DB resolves automatically.
           </div>
         </div>
       </div>

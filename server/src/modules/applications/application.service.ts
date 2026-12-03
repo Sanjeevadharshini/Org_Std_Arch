@@ -5,6 +5,7 @@ import { CreateApplicationInput, UpdateApplicationInput } from './application.ty
 import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { PaginatedResult, QueryOptions } from '../../core/database/base-tenant.repository.js';
 import { TemplateService } from '../templates/template.service.js';
+import { ActivityLogService } from '../activity-logs/activity-log.service.js';
 
 export interface PingResult {
   success: boolean;
@@ -193,13 +194,28 @@ export class ApplicationService {
         lastPingAt: new Date()
       });
 
+      const msg = success
+        ? `Webhook ping responded with HTTP ${response.status} in ${latencyMs}ms`
+        : `Webhook server responded with HTTP error ${response.status}`;
+
+      ActivityLogService.record({
+        level: success ? 'INFO' : 'ERROR',
+        stage: 'PING_TEST',
+        event: success ? 'Webhook Ping Passed' : 'Webhook Ping Failed',
+        message: msg,
+        applicationId: app.appId,
+        applicationName: app.name,
+        httpStatus: response.status,
+        latencyMs,
+        code: success ? 'OK' : `HTTP_${response.status}`,
+        metadata: { testedUrl: targetUrl }
+      });
+
       return {
         success,
         statusCode: response.status,
         latencyMs,
-        message: success
-          ? `Webhook ping responded with HTTP ${response.status} in ${latencyMs}ms`
-          : `Webhook server responded with HTTP error ${response.status}`,
+        message: msg,
         testedUrl: targetUrl
       };
     } catch (err: any) {
@@ -209,10 +225,25 @@ export class ApplicationService {
         lastPingAt: new Date()
       });
 
+      const msg =
+        err.name === 'AbortError' ? 'Webhook endpoint timed out after 8s' : err.message || 'Connection refused';
+
+      ActivityLogService.record({
+        level: 'ERROR',
+        stage: 'PING_TEST',
+        event: 'Webhook Ping Error',
+        message: msg,
+        applicationId: app.appId,
+        applicationName: app.name,
+        latencyMs,
+        code: err.name === 'AbortError' ? 'TIMEOUT' : 'CONNECTION_REFUSED',
+        metadata: { testedUrl: targetUrl }
+      });
+
       return {
         success: false,
         latencyMs,
-        message: err.name === 'AbortError' ? 'Webhook endpoint timed out after 8s' : err.message || 'Connection refused',
+        message: msg,
         testedUrl: targetUrl
       };
     }

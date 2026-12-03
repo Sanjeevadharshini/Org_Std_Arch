@@ -16,6 +16,11 @@ const templateSchema = new Schema<TemplateDocument>(
       index: true
     },
     language: { type: String, default: 'en_US', index: true },
+    parameterFormat: {
+      type: String,
+      enum: ['POSITIONAL', 'NAMED'],
+      default: 'POSITIONAL'
+    },
     status: {
       type: String,
       enum: ['APPROVED', 'PENDING', 'REJECTED', 'PAUSED'],

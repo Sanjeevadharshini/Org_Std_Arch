@@ -10,6 +10,7 @@ import {
 } from './meta-health.types.js';
 import { NotFoundError, ValidationError } from '../../utils/errors.js';
 import { env } from '../../config/env.js';
+import { ActivityLogService } from '../activity-logs/activity-log.service.js';
 
 export class MetaHealthService {
   constructor(private readonly metaRepo: MetaHealthRepository = new MetaHealthRepository()) {}
@@ -209,11 +210,27 @@ export class MetaHealthService {
       throw new NotFoundError('Meta Health Profile');
     }
 
+    const message = syncSucceeded
+      ? `Account synchronized with Meta Graph API (${env.META_GRAPH_VERSION || 'v21.0'}). Phone: ${updated.displayPhoneNumber}, Rating: ${updated.qualityRating}`
+      : live.error || 'Could not reach Meta Graph API. Check META_ACCESS_TOKEN and configured IDs.';
+
+    ActivityLogService.record({
+      level: syncSucceeded ? 'INFO' : 'WARN',
+      stage: 'META_HEALTH',
+      event: syncSucceeded ? 'Meta Health Synced' : 'Meta Health Sync Failed',
+      message,
+      code: syncSucceeded ? updated.qualityRating || 'SYNCED' : 'SYNC_FAILED',
+      metadata: {
+        phoneNumberId: health.phoneNumberId,
+        wabaId: health.wabaId,
+        messagingTier: updated.messagingTier,
+        codeVerificationStatus: updated.codeVerificationStatus
+      }
+    });
+
     return {
       success: syncSucceeded,
-      message: syncSucceeded
-        ? `Account synchronized with Meta Graph API (${env.META_GRAPH_VERSION || 'v21.0'}). Phone: ${updated.displayPhoneNumber}, Rating: ${updated.qualityRating}`
-        : live.error || 'Could not reach Meta Graph API. Check META_ACCESS_TOKEN and configured IDs.',
+      message,
       syncedAt: new Date(),
       health: updated
     };

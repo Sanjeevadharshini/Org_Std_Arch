@@ -80,8 +80,7 @@ export class TemplateController {
   public async sendTestMessage(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       this.ensureTenantWorkspace(req);
-      const isSuper = req.user?.role === 'SUPER_ADMIN';
-      const allowedPool = isSuper ? undefined : req.user?.assignedApplications;
+      const allowedPool = resolveAllowedAppIds(req.user);
 
       const result = await this.templateService.sendTemplateMessage(req.body, allowedPool);
       ResponseHelper.success(res, result);

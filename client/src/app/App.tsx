@@ -12,6 +12,7 @@ import { TemplateHubPage } from '../modules/templates';
 import { BotStudioPage } from '../modules/bot-studio';
 import { BroadcastingPage } from '../modules/broadcasting';
 import { MessagesPage } from '../modules/messages';
+import { ActivityLogsPage } from '../modules/activity-logs';
 // Lazy load large Component Gallery to keep initial production bundle minimal
 const ComponentGalleryPage = lazy(() =>
   import('../modules/gallery').then((module) => ({ default: module.ComponentGalleryPage }))
@@ -260,6 +261,21 @@ export const AppContent: React.FC = () => {
             {isPathPermittedForUser(ROUTES.DASHBOARD.MESSAGES, user) ? (
               <MainLayout user={user} onLogout={handleLogout}>
                 <MessagesPage />
+              </MainLayout>
+            ) : (
+              <Navigate to={getDefaultHomeRouteForUser(user)} replace />
+            )}
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path={ROUTES.DASHBOARD.ACTIVITY_LOGS}
+        element={
+          <ProtectedRoute>
+            {isPathPermittedForUser(ROUTES.DASHBOARD.ACTIVITY_LOGS, user) ? (
+              <MainLayout user={user} onLogout={handleLogout}>
+                <ActivityLogsPage />
               </MainLayout>
             ) : (
               <Navigate to={getDefaultHomeRouteForUser(user)} replace />

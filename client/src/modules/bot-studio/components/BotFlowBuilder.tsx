@@ -16,7 +16,8 @@ import {
   Sparkles,
   Smartphone,
   Send,
-  RotateCcw
+  RotateCcw,
+  Code2
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Swal from 'sweetalert2';
@@ -24,6 +25,7 @@ import Swal from 'sweetalert2';
 import { botFlowService } from '../../../services/bot-flow.service';
 import { templateService } from '../../../services/template.service';
 import { getErrorMessage } from '../../../services/api';
+import { ApiIntegrationModal } from '../../../components/common';
 import type {
   BotFlow,
   BotFlowButton,
@@ -41,8 +43,10 @@ import type { DropdownOption } from '../../../components/ui/Dropdown/Dropdown.ty
 interface BotFlowBuilderProps {
   initialFlow?: BotFlow | null;
   applications: Application[];
+  autoOpenSimulator?: boolean;
   onBack: () => void;
   onSaved: () => void;
+  onOpenLinkedFlow?: (flow: BotFlow) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -53,6 +57,29 @@ const extractVariables = (text: string): string[] => {
   const matches = text.match(/\{\{([a-zA-Z0-9_-]+)\}\}/g);
   if (!matches) return [];
   return Array.from(new Set(matches.map((m) => m.slice(2, -2).trim())));
+};
+
+const extractTemplateButtons = (tpl?: Template | null) => {
+  if (!tpl?.components) return [];
+  const topButtons = tpl.components.find((c) => c.type === 'BUTTONS')?.buttons || [];
+  if (topButtons.length > 0) return topButtons;
+
+  const carouselComp = tpl.components.find((c) => (c.type as string) === 'CAROUSEL') as any;
+  if (!carouselComp?.cards?.length) return [];
+
+  const seen = new Set<string>();
+  const collected: any[] = [];
+  for (const card of carouselComp.cards) {
+    const cardBtns = card.components?.find((cc: any) => cc.type === 'BUTTONS')?.buttons || [];
+    for (const btn of cardBtns) {
+      const key = `${btn.type || 'QUICK_REPLY'}::${btn.text}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        collected.push(btn);
+      }
+    }
+  }
+  return collected;
 };
 
 // ---------------------------------------------------------------------------
@@ -193,9 +220,13 @@ interface CanvasResponseNodeProps {
   parentButtonText: string;
   path: number[];
   level: number;
+  allFlows: BotFlow[];
+  approvedTemplates: Template[];
+  isMirroredFromLinkedFlow?: boolean;
   onEdit: (path: number[]) => void;
   onDetach: (path: number[], label: string) => void;
   onAddReply: (path: number[]) => void;
+  onOpenLinkedFlow?: (flow: BotFlow) => void;
 }
 
 const CanvasResponseNode: React.FC<CanvasResponseNodeProps> = ({
@@ -203,59 +234,126 @@ const CanvasResponseNode: React.FC<CanvasResponseNodeProps> = ({
   parentButtonText,
   path,
   level,
+  allFlows,
+  approvedTemplates,
+  isMirroredFromLinkedFlow = false,
   onEdit,
   onDetach,
-  onAddReply
+  onAddReply,
+  onOpenLinkedFlow
 }) => {
   const cardClassName = level === 1 ? 'flow-subtemplate-card' : 'flow-nested-subtemplate-card';
   const headerClassName = level === 1 ? 'flow-subtemplate-card-header' : 'flow-nested-subtemplate-header';
   const titleClassName = level === 1 ? 'flow-subtemplate-card-title' : 'flow-nested-subtemplate-title';
 
+  const liveLinkedTemplate = subTemplate.linkedTemplateName
+    ? approvedTemplates.find((t) => t.name === subTemplate.linkedTemplateName) || null
+    : null;
+  const displayHeaderType: SubTemplateHeaderType = liveLinkedTemplate
+    ? ((liveLinkedTemplate.components?.find((c) => c.type === 'HEADER')?.format as SubTemplateHeaderType) || 'NONE')
+    : subTemplate.headerType;
+  const displayHeaderText = liveLinkedTemplate
+    ? liveLinkedTemplate.components?.find((c) => c.type === 'HEADER')?.text
+    : subTemplate.headerText;
+  const displayBodyText = liveLinkedTemplate
+    ? liveLinkedTemplate.components?.find((c) => c.type === 'BODY')?.text || subTemplate.bodyText || ''
+    : subTemplate.bodyText || '';
+  const displayFooterText = liveLinkedTemplate
+    ? liveLinkedTemplate.components?.find((c) => c.type === 'FOOTER')?.text
+    : subTemplate.footerText;
+  const displayChildButtons: SubTemplateButton[] = liveLinkedTemplate
+    ? (liveLinkedTemplate.components?.find((c) => c.type === 'BUTTONS')?.buttons || [])
+        .filter((b) => b.type === 'QUICK_REPLY')
+        .slice(0, 3)
+        .map((b, idx) => ({
+          buttonId: `live_qr_${idx}`,
+          buttonText: b.text.slice(0, 20),
+          actionType: 'QUICK_REPLY'
+        }))
+    : subTemplate.childButtons || [];
+
   const hasVariables = subTemplate.variables && subTemplate.variables.length > 0;
+  const linkedFlow = subTemplate.linkedTemplateName
+    ? allFlows.find((f) => f.metaTemplateName === subTemplate.linkedTemplateName) || null
+    : null;
+  const linkedChildren = (subTemplate.childButtons || [])
+    .map((cb, cIdx) => ({ cb, cIdx }))
+    .filter(({ cb }) => cb.actionType === 'QUICK_REPLY' && Boolean(cb.subTemplate));
+  const mirroredFlowChildren = linkedFlow
+    ? (linkedFlow.buttons || [])
+        .map((b, bIdx) => ({ b, bIdx }))
+        .filter(({ b }) => Boolean(b.subTemplate))
+    : [];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', width: '100%' }}>
-      <div className={cardClassName}>
+    <div className="flow-h-node-row">
+      <div className="flow-h-card-slot">
+        <div className={cardClassName}>
         {/* Node Header */}
         <div className={headerClassName}>
-          <div className={titleClassName}>
-            {level === 1 ? <Link2 size={15} /> : <GitFork size={13} />}
-            <span>
-              {level === 1 ? `Response to: "${parentButtonText}"` : `↳ Level ${level} Response to: "${parentButtonText}"`}
-            </span>
-            {hasVariables && (
-              <Badge variant="info" size="sm">
-                {subTemplate.variables?.length} Variables
-              </Badge>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0, flex: '1 1 180px' }}>
+            <div className={titleClassName} style={{ flexWrap: 'wrap' }}>
+              {level === 1 ? <Link2 size={15} /> : <GitFork size={13} />}
+              <span style={{ wordBreak: 'break-word' }}>
+                {level === 1 ? `Response to: "${parentButtonText}"` : `↳ Level ${level} Response to: "${parentButtonText}"`}
+              </span>
+            </div>
+            {(subTemplate.linkedTemplateName || hasVariables) && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                {subTemplate.linkedTemplateName && (
+                  <Badge variant="primary" size="sm">
+                    Template: {subTemplate.linkedTemplateName}
+                  </Badge>
+                )}
+                {hasVariables && (
+                  <Badge variant="info" size="sm">
+                    {subTemplate.variables?.length} Variables
+                  </Badge>
+                )}
+              </div>
             )}
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Button
-              variant="outline"
-              size="sm"
-              icon={<Pencil size={11} />}
-              onClick={() => onEdit(path)}
-              title="Edit this Response"
-              style={{ height: '26px', fontSize: '11.5px', padding: '0 8px' }}
-            >
-              Edit
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<Trash2 size={12} />}
-              style={{ color: 'var(--danger)', height: '26px', padding: '0 6px' }}
-              onClick={() => onDetach(path, parentButtonText)}
-              title="Detach this Response"
-            >
-              Detach
-            </Button>
-          </div>
+          {!isMirroredFromLinkedFlow && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap', flexShrink: 0 }}>
+              {linkedFlow && onOpenLinkedFlow && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  icon={<Pencil size={11} />}
+                  onClick={() => onOpenLinkedFlow(linkedFlow)}
+                  title="Edit original Bot Flow (changes sync everywhere)"
+                  style={{ height: '26px', fontSize: '11px', padding: '0 8px' }}
+                >
+                  Edit Original
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<Pencil size={11} />}
+                onClick={() => onEdit(path)}
+                title="Edit this Response"
+                style={{ height: '26px', fontSize: '11.5px', padding: '0 8px' }}
+              >
+                Edit
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                icon={<Trash2 size={12} />}
+                style={{ color: 'var(--danger)', height: '26px', padding: '0 6px' }}
+                onClick={() => onDetach(path, parentButtonText)}
+                title="Detach this Response"
+              >
+                Detach
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* Header Preview */}
-        {subTemplate.headerType !== 'NONE' && (
+        {displayHeaderType !== 'NONE' && (
           <div
             style={{
               fontSize: '11px',
@@ -267,8 +365,8 @@ const CanvasResponseNode: React.FC<CanvasResponseNodeProps> = ({
               display: 'inline-block'
             }}
           >
-            Header ({subTemplate.headerType}):{' '}
-            {subTemplate.headerText || subTemplate.headerMediaUrl || ''}
+            Header ({displayHeaderType}):{' '}
+            {displayHeaderText || subTemplate.headerMediaUrl || ''}
           </div>
         )}
 
@@ -285,27 +383,28 @@ const CanvasResponseNode: React.FC<CanvasResponseNodeProps> = ({
             border: '1px solid var(--border)'
           }}
         >
-          {renderFormattedBodyText(subTemplate.bodyText, subTemplate.sampleVariables)}
+          {renderFormattedBodyText(displayBodyText, subTemplate.sampleVariables)}
         </div>
 
         {/* Footer text */}
-        {subTemplate.footerText && (
+        {displayFooterText && (
           <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-            {subTemplate.footerText}
+            {displayFooterText}
           </div>
         )}
 
         {/* Action Buttons */}
-        {subTemplate.childButtons && subTemplate.childButtons.length > 0 && (
+        {displayChildButtons.length > 0 && (
           <div style={{ marginTop: '4px' }}>
             <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', marginBottom: '6px' }}>
-              Action Buttons ({subTemplate.childButtons.length}/3):
+              Action Buttons ({displayChildButtons.length}/3):
             </div>
 
             <div className="flow-child-buttons-grid">
-              {subTemplate.childButtons.map((cb, cIdx) => {
+              {displayChildButtons.map((cb, cIdx) => {
                 const isQuickReply = cb.actionType === 'QUICK_REPLY';
-                const isLinked = Boolean(cb.subTemplate);
+                const linkedFlowBtn = linkedFlow?.buttons?.find((b) => b.buttonText === cb.buttonText);
+                const isLinked = Boolean(cb.subTemplate || linkedFlowBtn?.subTemplate);
                 const childPath = [...path, cIdx];
 
                 return (
@@ -317,8 +416,14 @@ const CanvasResponseNode: React.FC<CanvasResponseNodeProps> = ({
                       <span>{cb.buttonText}</span>
                     </span>
 
-                    {/* Quick Reply: show [Add Reply] if unlinked */}
-                    {isQuickReply && !isLinked && (
+                    {isLinked && (
+                      <Badge variant="success" size="sm" dot>
+                        Linked
+                      </Badge>
+                    )}
+
+                    {/* Quick Reply: show [Add Reply] only if unlinked and not governed by a linked flow */}
+                    {!isMirroredFromLinkedFlow && !linkedFlow && isQuickReply && !isLinked && (
                       <Button
                         variant="primary"
                         size="sm"
@@ -336,28 +441,54 @@ const CanvasResponseNode: React.FC<CanvasResponseNodeProps> = ({
             </div>
           </div>
         )}
+        </div>
       </div>
 
-      {/* Downstream Child Quick Reply Responses rendered recursively */}
-      {subTemplate.childButtons &&
-        subTemplate.childButtons.map((cb, cIdx) => {
-          if (cb.actionType !== 'QUICK_REPLY' || !cb.subTemplate) return null;
-          const childPath = [...path, cIdx];
-
-          return (
-            <div key={cIdx} className="flow-tree-branch">
+      {/* Downstream Child Quick Reply Responses branching horizontally to the right */}
+      {(linkedChildren.length > 0 || mirroredFlowChildren.length > 0) && (
+        <>
+          <div className="flow-h-connector">
+            <div className="flow-h-connector-line" />
+          </div>
+          <div className="flow-h-children-col">
+            {linkedChildren.map(({ cb, cIdx }) => {
+              const childPath = [...path, cIdx];
+              return (
+                <CanvasResponseNode
+                  key={`child-${cIdx}`}
+                  subTemplate={cb.subTemplate!}
+                  parentButtonText={cb.buttonText}
+                  path={childPath}
+                  level={level + 1}
+                  allFlows={allFlows}
+                  approvedTemplates={approvedTemplates}
+                  isMirroredFromLinkedFlow={isMirroredFromLinkedFlow}
+                  onEdit={onEdit}
+                  onDetach={onDetach}
+                  onAddReply={onAddReply}
+                  onOpenLinkedFlow={onOpenLinkedFlow}
+                />
+              );
+            })}
+            {mirroredFlowChildren.map(({ b, bIdx }) => (
               <CanvasResponseNode
-                subTemplate={cb.subTemplate}
-                parentButtonText={cb.buttonText}
-                path={childPath}
+                key={`linked-${bIdx}`}
+                subTemplate={b.subTemplate!}
+                parentButtonText={b.buttonText}
+                path={[...path, bIdx]}
                 level={level + 1}
+                allFlows={allFlows}
+                approvedTemplates={approvedTemplates}
+                isMirroredFromLinkedFlow
                 onEdit={onEdit}
                 onDetach={onDetach}
                 onAddReply={onAddReply}
+                onOpenLinkedFlow={onOpenLinkedFlow}
               />
-            </div>
-          );
-        })}
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 };
@@ -390,8 +521,10 @@ interface SimMessage {
 export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
   initialFlow,
   applications,
+  autoOpenSimulator = false,
   onBack,
-  onSaved
+  onSaved,
+  onOpenLinkedFlow
 }) => {
   const isEditing = Boolean(initialFlow?._id);
 
@@ -426,6 +559,8 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
   // Saving states
   const [saving, setSaving] = useState(false);
   const [savingDraft, setSavingDraft] = useState(false);
+  const [apiCodeOpen, setApiCodeOpen] = useState(false);
+  const [didAutoOpenSim, setDidAutoOpenSim] = useState(false);
 
   // Sync state if initialFlow changes or loads
   useEffect(() => {
@@ -463,6 +598,9 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
   const [activeButtonLabel, setActiveButtonLabel] = useState<string>('');
 
   // Drawer Form State
+  const [drawerResponseMode, setDrawerResponseMode] = useState<'CUSTOM' | 'LINKED_TEMPLATE'>('CUSTOM');
+  const [drawerLinkedTemplateName, setDrawerLinkedTemplateName] = useState<string | null>(null);
+  const [allFlows, setAllFlows] = useState<BotFlow[]>([]);
   const [drawerHeaderType, setDrawerHeaderType] = useState<SubTemplateHeaderType>('NONE');
   const [drawerHeaderText, setDrawerHeaderText] = useState('');
   const [drawerHeaderMediaUrl, setDrawerHeaderMediaUrl] = useState('');
@@ -489,19 +627,25 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
   const [simMessages, setSimMessages] = useState<SimMessage[]>([]);
   const [simInputText, setSimInputText] = useState('');
 
-  // Fetch approved templates from Meta
+  // Fetch approved templates & existing bot flows (for linked-template detection)
   const fetchApprovedTemplates = useCallback(async () => {
     try {
       setLoadingTemplates(true);
-      const res = await templateService.getTemplates({ status: 'APPROVED', limit: 100 });
-      setApprovedTemplates(res.items);
+      const [res, flowsRes] = await Promise.all([
+        templateService.getTemplates({ limit: 100 }),
+        botFlowService.getBotFlows({ limit: 100 }).catch(() => ({ items: [] as BotFlow[] }))
+      ]);
+      const usableTemplates = (res.items || []).filter(
+        (t) => t.status === 'APPROVED' || t.status === 'PENDING'
+      );
+      setApprovedTemplates(usableTemplates);
+      setAllFlows(flowsRes.items);
 
       if (initialFlow?.metaTemplateName) {
-        const found = res.items.find((t) => t.name === initialFlow.metaTemplateName);
+        const found = usableTemplates.find((t) => t.name === initialFlow.metaTemplateName);
         if (found) {
           setCurrentTemplate(found);
-          const buttonsComp = found.components?.find((c) => c.type === 'BUTTONS');
-          const metaButtons = buttonsComp?.buttons || [];
+          const metaButtons = extractTemplateButtons(found);
           setButtonsState((prev) =>
             prev.map((b, idx) => {
               const matchedMb = metaButtons[idx] || metaButtons.find((mb) => mb.text === b.buttonText);
@@ -535,9 +679,10 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
     }
   };
 
-  // Filter templates: only show templates for the selected application OR common templates!
+  // Filter templates: show all approved templates for the selected application OR common templates
   const filteredTemplates = useMemo(() => {
     if (!selectedAppId) return [];
+
     return approvedTemplates.filter((t) => {
       const isCommon =
         t.applicationId === 'COMMON' ||
@@ -555,12 +700,23 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
 
   // Handle template selection change
   const handleSelectTemplate = (templateName: string | null) => {
-    setSelectedTemplateName(templateName);
     if (!templateName) {
+      setSelectedTemplateName(null);
       setCurrentTemplate(null);
       setButtonsState([]);
       return;
     }
+
+    if (!isEditing) {
+      const existingFlow = allFlows.find((f) => f.metaTemplateName === templateName);
+      if (existingFlow && onOpenLinkedFlow) {
+        toast.info(`Loaded existing ${existingFlow.isDraft ? 'draft' : 'active'} flow for "${templateName}".`);
+        onOpenLinkedFlow(existingFlow);
+        return;
+      }
+    }
+
+    setSelectedTemplateName(templateName);
 
     const template = filteredTemplates.find((t) => t.name === templateName);
     if (!template) return;
@@ -571,8 +727,7 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
       setFlowName(`${template.name.replace(/_/g, ' ')} Flow`);
     }
 
-    const buttonsComp = template.components?.find((c) => c.type === 'BUTTONS');
-    const metaButtons = buttonsComp?.buttons || [];
+    const metaButtons = extractTemplateButtons(template);
 
     const newButtonsState: BotFlowButton[] = metaButtons.map((mb, idx) => {
       const existing = initialFlow?.buttons?.find((b) => b.buttonText === mb.text || b.buttonIndex === idx);
@@ -617,7 +772,7 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
     const opts: DropdownOption<string>[] = filteredTemplates.map((t) => ({
       label: t.name,
       value: t.name,
-      subLabel: `${t.category} • ${t.language}`
+      subLabel: `${t.category} • ${t.language}${t.status === 'PENDING' ? ' • PENDING' : ''}`
     }));
 
     // If selectedTemplateName is set (especially in Edit mode), ensure it always exists in options so it binds properly
@@ -657,6 +812,13 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
     setActiveButtonLabel(node.buttonText);
 
     if (node.subTemplate) {
+      if (node.subTemplate.linkedTemplateName) {
+        setDrawerResponseMode('LINKED_TEMPLATE');
+        setDrawerLinkedTemplateName(node.subTemplate.linkedTemplateName);
+      } else {
+        setDrawerResponseMode('CUSTOM');
+        setDrawerLinkedTemplateName(null);
+      }
       setDrawerHeaderType(node.subTemplate.headerType || 'NONE');
       setDrawerHeaderText(node.subTemplate.headerText || '');
       setDrawerHeaderMediaUrl(node.subTemplate.headerMediaUrl || '');
@@ -665,6 +827,8 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
       setDrawerChildButtons(node.subTemplate.childButtons ? JSON.parse(JSON.stringify(node.subTemplate.childButtons)) : []);
       setDrawerSampleVariables(node.subTemplate.sampleVariables ? { ...node.subTemplate.sampleVariables } : {});
     } else {
+      setDrawerResponseMode('CUSTOM');
+      setDrawerLinkedTemplateName(null);
       setDrawerHeaderType('NONE');
       setDrawerHeaderText('');
       setDrawerHeaderMediaUrl('');
@@ -682,6 +846,8 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
   // ---------------------------------------------------------------------------
   const handleOpenFallbackDrawer = () => {
     setIsEditingFallback(true);
+    setDrawerResponseMode('CUSTOM');
+    setDrawerLinkedTemplateName(null);
     setActiveButtonPath(null);
     setActiveButtonLabel('Standalone Fallback Response Template');
 
@@ -718,6 +884,32 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
 
   // Apply response from drawer to flow
   const handleApplySubTemplate = () => {
+    if (!isEditingFallback && drawerResponseMode === 'LINKED_TEMPLATE') {
+      if (!drawerLinkedTemplateName) {
+        toast.error('Please select an approved Meta template to trigger.');
+        return;
+      }
+
+      const matchedFlow = allFlows.find((f) => f.metaTemplateName === drawerLinkedTemplateName);
+
+      // Store ONLY the reference (linkedTemplateName & linkedFlowId) without duplicating template body/buttons
+      const linkedSubTemplate: SubTemplate = {
+        headerType: 'NONE',
+        linkedTemplateName: drawerLinkedTemplateName,
+        linkedFlowId: matchedFlow?._id,
+        childButtons: [],
+        variables: [],
+        sampleVariables: {}
+      };
+
+      if (activeButtonPath) {
+        setButtonsState((prev) => updateSubTemplateAtPath(prev, activeButtonPath, linkedSubTemplate));
+        toast.success(`Linked template "${drawerLinkedTemplateName}" to "${activeButtonLabel}"!`);
+      }
+      handleCloseDrawer();
+      return;
+    }
+
     if (!drawerBodyText.trim()) {
       toast.error('Response message body cannot be empty.');
       return;
@@ -745,7 +937,7 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
 
     if (isEditingFallback) {
       setFallbackTemplate(updatedSubTemplate);
-      setFallbackMessage(updatedSubTemplate.bodyText);
+      setFallbackMessage(updatedSubTemplate.bodyText || '');
       toast.success('Standalone Fallback Response Template updated!');
     } else if (activeButtonPath) {
       setButtonsState((prev) => updateSubTemplateAtPath(prev, activeButtonPath, updatedSubTemplate));
@@ -935,6 +1127,13 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
   const handleResetSimulator = useCallback(() => {
     if (!currentTemplate) return;
 
+    let rootHeaderText = rootHeaderComp?.text;
+    if (rootHeaderText && rootHeaderComp?.example?.header_text?.[0]) {
+      rootHeaderComp.example.header_text.forEach((val, idx) => {
+        rootHeaderText = rootHeaderText?.replace(new RegExp(`\\{\\{${idx + 1}\\}\\}`, 'g'), val);
+      });
+    }
+
     let rootBody = rootBodyComp?.text || '';
     if (rootBodyComp?.example?.body_text?.[0]) {
       rootBodyComp.example.body_text[0].forEach((val, idx) => {
@@ -946,7 +1145,8 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
       id: 'msg_root_' + Date.now(),
       sender: 'bot',
       headerType: rootHeaderComp?.format as any,
-      headerText: rootHeaderComp?.text,
+      headerText: rootHeaderText,
+      headerMediaUrl: rootHeaderComp?.example?.header_handle?.[0],
       bodyText: rootBody,
       footerText: rootFooterComp?.text,
       buttons: buttonsState.map((b) => ({
@@ -966,6 +1166,16 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
     handleResetSimulator();
     setSimulatorOpen(true);
   };
+  void handleOpenSimulator;
+  void Smartphone;
+
+  useEffect(() => {
+    if (autoOpenSimulator && currentTemplate && !didAutoOpenSim) {
+      setDidAutoOpenSim(true);
+      handleResetSimulator();
+      setSimulatorOpen(true);
+    }
+  }, [autoOpenSimulator, currentTemplate, didAutoOpenSim, handleResetSimulator]);
 
   const handleSimButtonClick = (btn: {
     text: string;
@@ -985,24 +1195,83 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
 
     setSimMessages((prev) => [...prev, userMsg]);
 
-    // 2. Action routing
+    // 2. Action routing (supports live Meta Template sync + linked Bot Flows)
     if (btn.subTemplate) {
       const st = btn.subTemplate;
+      const liveTpl = st.linkedTemplateName
+        ? approvedTemplates.find((t) => t.name === st.linkedTemplateName)
+        : undefined;
+      const linkedFlow = st.linkedTemplateName
+        ? allFlows.find((f) => f.metaTemplateName === st.linkedTemplateName)
+        : undefined;
+
+      const resolvedHeaderType: SubTemplateHeaderType = liveTpl
+        ? ((liveTpl.components?.find((c) => c.type === 'HEADER')?.format as SubTemplateHeaderType) || 'NONE')
+        : st.headerType;
+      const resolvedHeaderText = liveTpl
+        ? liveTpl.components?.find((c) => c.type === 'HEADER')?.text
+        : st.headerText;
+      const resolvedBodyText = liveTpl
+        ? liveTpl.components?.find((c) => c.type === 'BODY')?.text || st.bodyText || ''
+        : st.bodyText || '';
+      const resolvedFooterText = liveTpl
+        ? liveTpl.components?.find((c) => c.type === 'FOOTER')?.text
+        : st.footerText;
+
+      const liveButtons: SubTemplateButton[] = liveTpl
+        ? (liveTpl.components?.find((c) => c.type === 'BUTTONS')?.buttons || [])
+            .filter((b) => b.type === 'QUICK_REPLY')
+            .slice(0, 3)
+            .map((b, idx) => ({
+              buttonId: `live_qr_${idx}`,
+              buttonText: b.text.slice(0, 20),
+              actionType: 'QUICK_REPLY' as const
+            }))
+        : st.childButtons || [];
+
+      const baseButtons =
+        liveButtons.length > 0
+          ? liveButtons.map((cb) => {
+              const linkedBtn = linkedFlow?.buttons?.find((b) => b.buttonText === cb.buttonText);
+              return {
+                text: cb.buttonText,
+                actionType: cb.actionType,
+                subTemplate: cb.subTemplate ?? linkedBtn?.subTemplate,
+                url: undefined,
+                phone: undefined
+              };
+            })
+          : (linkedFlow?.buttons || []).map((lb) => ({
+              text: lb.buttonText,
+              buttonType: lb.buttonType,
+              actionType: lb.actionType,
+              subTemplate: lb.subTemplate,
+              url: lb.targetUrl,
+              phone: lb.targetPhone
+            }));
+
+      const liveExampleVars: Record<string, string> = {};
+      const liveBodyExample = liveTpl?.components?.find((c) => c.type === 'BODY')?.example?.body_text?.[0];
+      if (Array.isArray(liveBodyExample)) {
+        liveBodyExample.forEach((val, idx) => {
+          if (val) liveExampleVars[String(idx + 1)] = val;
+        });
+      }
+      const mergedSamples = { ...liveExampleVars, ...(st.sampleVariables || {}) };
+
       const botMsg: SimMessage = {
         id: 'sim_bot_' + Date.now(),
         sender: 'bot',
-        headerType: st.headerType,
-        headerText: st.headerText,
-        headerMediaUrl: st.headerMediaUrl,
-        bodyText: renderWithSampleValues(st.bodyText, st.sampleVariables || {}),
-        footerText: st.footerText,
-        buttons: (st.childButtons || []).map((cb) => ({
-          text: cb.buttonText,
-          actionType: cb.actionType,
-          subTemplate: cb.subTemplate,
-          url: cb.targetUrl,
-          phone: cb.targetPhone
-        })),
+        headerType: resolvedHeaderType,
+        headerText: resolvedHeaderText
+          ? renderWithSampleValues(resolvedHeaderText, mergedSamples)
+          : undefined,
+        headerMediaUrl:
+          st.headerMediaUrl ||
+          liveTpl?.components?.find((c) => c.type === 'HEADER')?.example?.header_handle?.[0],
+        bodyText: renderWithSampleValues(resolvedBodyText, mergedSamples),
+        footerText: resolvedFooterText,
+        buttons: baseButtons,
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       };
 
@@ -1041,7 +1310,7 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
           headerType: fallbackTemplate.headerType,
           headerText: fallbackTemplate.headerText,
           headerMediaUrl: fallbackTemplate.headerMediaUrl,
-          bodyText: renderWithSampleValues(fallbackTemplate.bodyText, fallbackTemplate.sampleVariables || {}),
+          bodyText: renderWithSampleValues(fallbackTemplate.bodyText || '', fallbackTemplate.sampleVariables || {}),
           footerText: fallbackTemplate.footerText,
           buttons: (fallbackTemplate.childButtons || []).map((cb) => ({
             text: cb.buttonText,
@@ -1125,18 +1394,32 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
           </div>
         </div>
 
-        {/* Right: Simulator, Draft, Save Flow */}
+        {/* Right: API Code, Simulator, Draft, Save Flow */}
         <div className="flow-builder-topbar-right">
           {currentTemplate && (
-            <Button
-              variant="outline"
-              size="sm"
-              icon={<Smartphone size={15} />}
-              onClick={handleOpenSimulator}
-              title="Test interactive chat simulator with default variables and button clicks"
-            >
-              Interactive Preview
-            </Button>
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<Code2 size={15} />}
+                onClick={() => setApiCodeOpen(true)}
+                title="View External API Code & Live Bot Callback Webhook Schema"
+              >
+                API Code
+              </Button>
+
+              {/*
+              <Button
+                variant="outline"
+                size="sm"
+                icon={<Smartphone size={15} />}
+                onClick={handleOpenSimulator}
+                title="Test interactive chat simulator with default variables and button clicks"
+              >
+                Interactive Preview
+              </Button>
+              */}
+            </>
           )}
 
           <Button
@@ -1281,7 +1564,7 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
                         border: '1px solid var(--border)'
                       }}
                     >
-                      {renderFormattedBodyText(fallbackTemplate.bodyText, fallbackTemplate.sampleVariables)}
+                      {renderFormattedBodyText(fallbackTemplate.bodyText || '', fallbackTemplate.sampleVariables)}
                     </div>
 
                     {fallbackTemplate.footerText && (
@@ -1312,13 +1595,12 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
             </div>
 
             {/* =================================================================== */}
-            {/* Two Column Canvas: Column 1 Root Meta Card & Column 2 Replies */}
+            {/* Horizontal Right-Scrollable Flow Tree: Root Card -> Connected Nodes */}
             {/* =================================================================== */}
             <div className="flow-canvas-columns">
-              {/* =================================================================== */}
               {/* COLUMN 1: Root Trigger Card (Selected Meta Template) */}
-              {/* =================================================================== */}
-              <div className="flow-root-card">
+              <div className="flow-h-card-slot">
+                <div className="flow-root-card">
                 <div className="flow-root-card-header">
                   <span className="flow-root-card-title">
                     <MessageSquareCode size={16} style={{ color: 'var(--primary)' }} />
@@ -1433,40 +1715,51 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
                     })
                   )}
                 </div>
+                </div>
+              </div>
+
+              <div className="flow-h-connector">
+                <div className="flow-h-connector-line" />
               </div>
 
               {/* =================================================================== */}
-              {/* COLUMN 2: Sub-Templates (Response Message Cards & Arbitrary Depth Tree) */}
+              {/* Connected Horizontal Sub-Templates Tree (Scrolls Right)             */}
               {/* =================================================================== */}
               <div className="flow-subtemplates-column">
                 {configuredSubTemplates.length === 0 ? (
-                  <div className="flow-subtemplates-placeholder">
-                    <GitFork size={36} style={{ color: 'var(--primary)' }} />
-                    <h4 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
-                      No Response Templates Linked Yet
-                    </h4>
-                    <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', maxWidth: '380px', margin: 0 }}>
-                      Click the <strong>[+ Add Reply]</strong> button next to any <strong>QUICK_REPLY</strong> button in Column 1 to construct
-                      its automated 24-hour interactive response message.
-                    </p>
+                  <div className="flow-h-card-slot">
+                    <div className="flow-subtemplates-placeholder">
+                      <GitFork size={36} style={{ color: 'var(--primary)' }} />
+                      <h4 style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
+                        No Response Templates Linked Yet
+                      </h4>
+                      <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', maxWidth: '320px', margin: 0 }}>
+                        Click <strong>[+ Add Reply]</strong> on any <strong>QUICK_REPLY</strong> button on the left card to branch its automated response to the right.
+                      </p>
+                    </div>
                   </div>
                 ) : (
-                  buttonsState.map((btn, idx) => {
-                    if (!btn.subTemplate) return null;
+                  <div className="flow-h-children-col">
+                    {buttonsState.map((btn, idx) => {
+                      if (!btn.subTemplate) return null;
 
-                    return (
-                      <CanvasResponseNode
-                        key={idx}
-                        subTemplate={btn.subTemplate}
-                        parentButtonText={btn.buttonText}
-                        path={[idx]}
-                        level={1}
-                        onEdit={handleOpenDrawerForPath}
-                        onDetach={handleDetachForPath}
-                        onAddReply={handleOpenDrawerForPath}
-                      />
-                    );
-                  })
+                      return (
+                        <CanvasResponseNode
+                          key={idx}
+                          subTemplate={btn.subTemplate}
+                          parentButtonText={btn.buttonText}
+                          path={[idx]}
+                          level={1}
+                          allFlows={allFlows}
+                          approvedTemplates={approvedTemplates}
+                          onEdit={handleOpenDrawerForPath}
+                          onDetach={handleDetachForPath}
+                          onAddReply={handleOpenDrawerForPath}
+                          onOpenLinkedFlow={onOpenLinkedFlow}
+                        />
+                      );
+                    })}
+                  </div>
                 )}
               </div>
             </div>
@@ -1515,8 +1808,113 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
               </button>
             </div>
 
-            {/* Body */}
-            <div className="flow-drawer-body">
+            {/* Split Body: Left Form + Right Live WhatsApp Phone Preview */}
+            <div className="flow-split-body">
+              <div className="flow-split-form custom-scrollbar">
+                {/* Response Mode Switcher (Custom vs Trigger Approved Meta Template) */}
+                {!isEditingFallback && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                      Response Action Mode
+                    </label>
+                    <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                      <Button
+                        type="button"
+                        variant={drawerResponseMode === 'CUSTOM' ? 'primary' : 'outline'}
+                        size="sm"
+                        onClick={() => setDrawerResponseMode('CUSTOM')}
+                      >
+                        Custom Sub-Template
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={drawerResponseMode === 'LINKED_TEMPLATE' ? 'primary' : 'outline'}
+                        size="sm"
+                        onClick={() => setDrawerResponseMode('LINKED_TEMPLATE')}
+                      >
+                        Meta Template
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                {!isEditingFallback && drawerResponseMode === 'LINKED_TEMPLATE' ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                        Select Meta Template <span style={{ color: 'var(--danger)' }}>*</span>
+                      </label>
+                      <Dropdown
+                        options={approvedTemplates
+                          .filter((t) => t.name !== selectedTemplateName)
+                          .map((t) => ({
+                            label: `${t.name} (${t.category}${t.status === 'PENDING' ? ' • PENDING' : ''})`,
+                            value: t.name
+                          }))}
+                        value={drawerLinkedTemplateName}
+                        onChange={(val) => setDrawerLinkedTemplateName(val)}
+                        placeholder="Choose a Meta template (Approved or Pending)..."
+                        searchable
+                      />
+                    </div>
+
+                    {drawerLinkedTemplateName && (() => {
+                      const matchedFlow = allFlows.find((f) => f.metaTemplateName === drawerLinkedTemplateName);
+                      return matchedFlow ? (
+                        <div
+                          style={{
+                            padding: '12px 14px',
+                            borderRadius: '8px',
+                            backgroundColor: 'var(--primary-light)',
+                            border: '1px solid var(--primary-border)',
+                            fontSize: '12px',
+                            color: 'var(--text-primary)',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '8px'
+                          }}
+                        >
+                          <div>
+                            <strong>Existing Bot Flow Found:</strong> "{matchedFlow.name}"
+                          </div>
+                          <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                            Its configured replies will appear connected on the canvas. Use "Edit Original" on the canvas to update that flow directly (syncs everywhere).
+                          </div>
+                          {onOpenLinkedFlow && (
+                            <div>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                icon={<Pencil size={12} />}
+                                onClick={() => {
+                                  handleCloseDrawer();
+                                  onOpenLinkedFlow(matchedFlow);
+                                }}
+                              >
+                                Open & Edit Original Flow
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div
+                          style={{
+                            padding: '10px 12px',
+                            borderRadius: '8px',
+                            backgroundColor: 'var(--table-header-bg)',
+                            border: '1px solid var(--border)',
+                            fontSize: '12px',
+                            color: 'var(--text-muted)'
+                          }}
+                        >
+                          No Bot Flow exists for "{drawerLinkedTemplateName}" yet. This button will dispatch the approved Meta template directly.
+                        </div>
+                      );
+                    })()}
+                  </div>
+                ) : (
+                  <>
               {/* Header Type */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 <label style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>
@@ -1693,15 +2091,20 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
                       textAlign: 'center'
                     }}
                   >
-                    No next action buttons attached. Click "Add Button" to add Quick Replies, Website URLs, or Phone Calls.
+                    No next action buttons attached. Click "Add Button" to add Quick Reply buttons.
                   </div>
                 ) : (
                   drawerChildButtons.map((child, cIdx) => (
                     <div key={child.buttonId || cIdx} className="child-button-editor-card">
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                        <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>
-                          Button #{cIdx + 1}
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-primary)' }}>
+                            Button #{cIdx + 1}
+                          </span>
+                          <Badge variant="neutral" size="sm">
+                            Quick Reply
+                          </Badge>
+                        </div>
                         <button
                           type="button"
                           className="btn-icon"
@@ -1718,79 +2121,144 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
                         </button>
                       </div>
 
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-                        <div>
-                          <label style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Button Label (Max 20)</label>
-                          <Input
-                            placeholder="e.g. View Profiles"
-                            maxLength={20}
-                            value={child.buttonText}
-                            onChange={(e) => handleUpdateChildButton(cIdx, { buttonText: e.target.value })}
-                          />
-                        </div>
-
-                        <div>
-                          <label style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Action Type</label>
-                          <Dropdown
-                            options={[
-                              { label: '🔘 Quick Reply', value: 'QUICK_REPLY' },
-                              { label: '🌐 Website URL', value: 'URL' },
-                              { label: '📞 Phone Call', value: 'CALL' }
-                            ]}
-                            value={child.actionType}
-                            onChange={(val) =>
-                              handleUpdateChildButton(cIdx, {
-                                actionType: (val as SubTemplateButton['actionType']) || 'QUICK_REPLY'
-                              })
-                            }
-                            clearable={false}
-                          />
-                        </div>
+                      <div>
+                        <label style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Quick Reply Label (Max 20)</label>
+                        <Input
+                          placeholder="e.g. View Profiles"
+                          maxLength={20}
+                          value={child.buttonText}
+                          onChange={(e) =>
+                            handleUpdateChildButton(cIdx, {
+                              buttonText: e.target.value,
+                              actionType: 'QUICK_REPLY'
+                            })
+                          }
+                        />
                       </div>
 
-                      {/* QUICK_REPLY Info note: user adds reply on canvas! */}
-                      {child.actionType === 'QUICK_REPLY' && (
-                        <div
-                          style={{
-                            fontSize: '11px',
-                            color: 'var(--text-muted)',
-                            background: 'var(--bg-surface)',
-                            border: '1px dashed var(--border)',
-                            borderRadius: '6px',
-                            padding: '6px 10px',
-                            marginTop: '2px'
-                          }}
-                        >
-                          🔘 <strong>Interactive Quick Reply:</strong> Apply this response, then click <strong>[+ Add Reply]</strong> directly on the canvas card to configure this button's automated response.
-                        </div>
-                      )}
-
-                      {/* URL Action */}
-                      {child.actionType === 'URL' && (
-                        <div>
-                          <label style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Target URL</label>
-                          <Input
-                            placeholder="https://triunedemo.com/portal"
-                            value={child.targetUrl || ''}
-                            onChange={(e) => handleUpdateChildButton(cIdx, { targetUrl: e.target.value })}
-                          />
-                        </div>
-                      )}
-
-                      {/* CALL Action */}
-                      {child.actionType === 'CALL' && (
-                        <div>
-                          <label style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Phone Number</label>
-                          <Input
-                            placeholder="+919876543210"
-                            value={child.targetPhone || ''}
-                            onChange={(e) => handleUpdateChildButton(cIdx, { targetPhone: e.target.value })}
-                          />
-                        </div>
-                      )}
+                      <div
+                        style={{
+                          fontSize: '11px',
+                          color: 'var(--text-muted)',
+                          background: 'var(--bg-surface)',
+                          border: '1px dashed var(--border)',
+                          borderRadius: '6px',
+                          padding: '6px 10px',
+                          marginTop: '2px'
+                        }}
+                      >
+                        🔘 <strong>Interactive Quick Reply:</strong> Apply this response, then click <strong>[+ Add Reply]</strong> directly on the canvas card to configure this button's automated response.
+                      </div>
                     </div>
                   ))
                 )}
+              </div>
+                  </>
+                )}
+              </div>
+
+              {/* Right Column: Live WhatsApp Smartphone Preview */}
+              <div className="flow-split-preview custom-scrollbar">
+                <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  Live WhatsApp Preview
+                </div>
+
+                {(() => {
+                  const linkedTpl =
+                    !isEditingFallback && drawerResponseMode === 'LINKED_TEMPLATE' && drawerLinkedTemplateName
+                      ? approvedTemplates.find((t) => t.name === drawerLinkedTemplateName) || null
+                      : null;
+
+                  const previewHeaderType: SubTemplateHeaderType = linkedTpl
+                    ? ((linkedTpl.components?.find((c) => c.type === 'HEADER')?.format as SubTemplateHeaderType) || 'NONE')
+                    : drawerHeaderType;
+                  const previewHeaderText = linkedTpl
+                    ? linkedTpl.components?.find((c) => c.type === 'HEADER')?.text || ''
+                    : drawerHeaderText;
+                  const previewBodyText = linkedTpl
+                    ? linkedTpl.components?.find((c) => c.type === 'BODY')?.text || ''
+                    : drawerBodyText;
+                  const previewFooterText = linkedTpl
+                    ? linkedTpl.components?.find((c) => c.type === 'FOOTER')?.text || ''
+                    : drawerFooterText;
+                  const previewButtons = linkedTpl
+                    ? (linkedTpl.components?.find((c) => c.type === 'BUTTONS')?.buttons || []).map((b, i) => ({
+                        buttonId: `tpl-${i}`,
+                        buttonText: b.text
+                      }))
+                    : drawerChildButtons;
+
+                  return (
+                    <div className="flow-phone-mockup">
+                      <div className="flow-phone-header">
+                        <Smartphone size={14} />
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                          {linkedTpl ? linkedTpl.name : activeButtonLabel || 'WhatsApp Business'}
+                        </span>
+                      </div>
+
+                      <div className="flow-phone-chat-bg custom-scrollbar">
+                        <div className="flow-phone-bubble">
+                          {previewHeaderType === 'TEXT' && previewHeaderText.trim() && (
+                            <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text-primary)' }}>
+                              {linkedTpl
+                                ? previewHeaderText
+                                : renderWithSampleValues(previewHeaderText, drawerSampleVariables)}
+                            </div>
+                          )}
+
+                          {['IMAGE', 'DOCUMENT', 'VIDEO'].includes(previewHeaderType) && (
+                            <div className="flow-phone-media-box">
+                              {!linkedTpl && drawerHeaderMediaUrl.trim() && previewHeaderType === 'IMAGE' ? (
+                                <img
+                                  src={drawerHeaderMediaUrl.trim()}
+                                  alt="Header Preview"
+                                  style={{ width: '100%', maxHeight: '110px', objectFit: 'cover', borderRadius: '6px' }}
+                                />
+                              ) : (
+                                <span>{previewHeaderType} Header</span>
+                              )}
+                            </div>
+                          )}
+
+                          <div
+                            style={{
+                              fontSize: '12.5px',
+                              color: previewBodyText.trim() ? 'var(--text-primary)' : 'var(--text-muted)',
+                              fontStyle: previewBodyText.trim() ? 'normal' : 'italic',
+                              whiteSpace: 'pre-wrap',
+                              lineHeight: 1.45
+                            }}
+                          >
+                            {previewBodyText.trim()
+                              ? linkedTpl
+                                ? previewBodyText
+                                : renderWithSampleValues(previewBodyText, drawerSampleVariables)
+                              : linkedTpl
+                              ? 'No body text in selected template.'
+                              : 'Enter message body to preview...'}
+                          </div>
+
+                          {previewFooterText.trim() && (
+                            <div style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>
+                              {previewFooterText.trim()}
+                            </div>
+                          )}
+                        </div>
+
+                        {previewButtons.length > 0 && (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                            {previewButtons.map((cb, idx) => (
+                              <div key={cb.buttonId || idx} className="flow-phone-btn">
+                                <span>{cb.buttonText || `Button ${idx + 1}`}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
@@ -1963,6 +2431,37 @@ export const BotFlowBuilder: React.FC<BotFlowBuilderProps> = ({
           </div>
         </div>
       )}
+
+      {/* Developer API & Live Bot Integration Modal */}
+      <ApiIntegrationModal
+        isOpen={apiCodeOpen}
+        onClose={() => setApiCodeOpen(false)}
+        application={applications.find((a) => a.appId === selectedAppId) || null}
+        flow={
+          initialFlow ||
+          ({
+            _id: 'draft',
+            tenantId: '',
+            flowId: 'draft_preview',
+            name: flowName || 'Draft Bot Flow',
+            applicationId: selectedAppId || '',
+            metaTemplateName: selectedTemplateName || '',
+            metaTemplateCategory: currentTemplate?.category || 'MARKETING',
+            category: (currentTemplate?.category as any) || 'MARKETING',
+            buttons: buttonsState,
+            fallbackTemplate,
+            fallbackMessage,
+            status: 'ACTIVE',
+            isDraft: false,
+            isActive: true,
+            isDeleted: false,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          } as BotFlow)
+        }
+        rootTemplate={currentTemplate}
+        approvedTemplates={approvedTemplates}
+      />
     </div>
   );
 };

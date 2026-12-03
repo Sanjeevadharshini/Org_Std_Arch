@@ -1,13 +1,16 @@
 import { Request, Response, NextFunction } from 'express';
 import { BroadcastService } from './broadcast.service.js';
+import { BotRuntimeService } from '../bot-flows/bot-runtime.service.js';
 import { TenantModel } from '../tenants/tenant.schema.js';
 import { MetaHealthModel } from '../meta-health/meta-health.schema.js';
 import { tenantContext } from '../../core/database/tenant-context.js';
 import { getScopedModel } from '../../core/database/tenant-db.manager.js';
 import { env } from '../../config/env.js';
+import { ActivityLogService } from '../activity-logs/activity-log.service.js';
 
 export class WebhookController {
   private readonly broadcastService = new BroadcastService();
+  private readonly botRuntimeService = new BotRuntimeService();
 
   /**
    * Resolves the active tenant (tenantId, dbName, slug) for an incoming Meta webhook event
@@ -128,6 +131,21 @@ export class WebhookController {
                 // 1. Handle Message Delivery Statuses (sent, delivered, read, failed)
                 const statuses = value.statuses || [];
                 for (const statusObj of statuses) {
+                  const statusStr = String(statusObj.status || '').toUpperCase();
+                  const errInfo = statusObj.errors?.[0];
+                  ActivityLogService.record({
+                    level: statusStr === 'FAILED' ? 'ERROR' : 'INFO',
+                    stage: 'META_WEBHOOK',
+                    event: `Delivery Status: ${statusStr || 'UPDATE'}`,
+                    message:
+                      statusStr === 'FAILED'
+                        ? `Delivery failed for ${statusObj.recipient_id || 'recipient'}: ${errInfo?.title || errInfo?.message || 'Unknown error'}`
+                        : `Message ${statusStr.toLowerCase()} for ${statusObj.recipient_id || 'recipient'}`,
+                    phone: statusObj.recipient_id,
+                    wamid: statusObj.id,
+                    code: errInfo?.code ? String(errInfo.code) : statusStr,
+                    metadata: errInfo ? { error: errInfo } : undefined
+                  });
                   await this.broadcastService.handleWebhookStatus(statusObj);
                 }
 
@@ -137,7 +155,31 @@ export class WebhookController {
                 for (const msgObj of incomingMessages) {
                   const matchedContact = contacts.find((c: any) => c.wa_id === msgObj.from);
                   const contactName = matchedContact?.profile?.name as string | undefined;
-                  await this.broadcastService.handleWebhookInboundMessage(msgObj, contactName);
+                  const tapText =
+                    msgObj.button?.text ||
+                    msgObj.interactive?.button_reply?.title ||
+                    msgObj.interactive?.list_reply?.title ||
+                    msgObj.text?.body ||
+                    msgObj.type ||
+                    'message';
+                  ActivityLogService.record({
+                    level: 'INFO',
+                    stage: 'META_WEBHOOK',
+                    event: 'Inbound Customer Event',
+                    message: `Received "${tapText}" from ${contactName || msgObj.from}`,
+                    phone: msgObj.from,
+                    wamid: msgObj.id,
+                    metadata: {
+                      type: msgObj.type,
+                      contactName,
+                      buttonText: msgObj.button?.text || msgObj.interactive?.button_reply?.title,
+                      contextWamid: msgObj.context?.id
+                    }
+                  });
+                  const isNewInbound = await this.broadcastService.handleWebhookInboundMessage(msgObj, contactName);
+                  if (isNewInbound) {
+                    await this.botRuntimeService.processInboundBotReply(msgObj, contactName);
+                  }
                 }
               }
             );

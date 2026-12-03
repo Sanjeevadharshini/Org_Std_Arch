@@ -24,6 +24,7 @@ export class TemplateRepository extends BaseTenantRepository<TemplateDocument> {
     name: string;
     category: 'MARKETING' | 'UTILITY' | 'AUTHENTICATION';
     language: string;
+    parameterFormat?: 'POSITIONAL' | 'NAMED';
     status: 'APPROVED' | 'PENDING' | 'REJECTED' | 'PAUSED';
     components: any[];
     applicationId: string;

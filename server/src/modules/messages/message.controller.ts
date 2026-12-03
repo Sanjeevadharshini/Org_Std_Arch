@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { TemplateService } from '../templates/template.service.js';
 import { TemplateModel } from '../templates/template.schema.js';
 import { ApplicationModel } from '../applications/application.schema.js';
+import { TenantModel } from '../tenants/tenant.schema.js';
 import { MessageLogModel } from '../broadcasting/broadcast.schema.js';
 import { BroadcastService } from '../broadcasting/broadcast.service.js';
 import { tenantContext } from '../../core/database/tenant-context.js';
@@ -85,6 +86,38 @@ export class MessageController {
         logModel.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit).lean(),
         logModel.countDocuments(filter)
       ]);
+
+      // Enrich missing recipientName from known WhatsApp profile names stored for that phone
+      const phonesNeedingName = Array.from(
+        new Set(items.filter((item) => !item.recipientName).map((item) => item.recipientPhone))
+      );
+
+      if (phonesNeedingName.length > 0) {
+        const namedDocs = await logModel
+          .find({
+            recipientPhone: { $in: phonesNeedingName },
+            recipientName: { $exists: true, $ne: '' }
+          })
+          .sort({ createdAt: -1 })
+          .select('recipientPhone recipientName')
+          .lean();
+
+        const phoneNameMap = new Map<string, string>();
+        for (const doc of namedDocs) {
+          if (doc.recipientName && !phoneNameMap.has(doc.recipientPhone)) {
+            phoneNameMap.set(doc.recipientPhone, doc.recipientName);
+          }
+        }
+
+        items.forEach((item) => {
+          if (!item.recipientName) {
+            const knownName = phoneNameMap.get(item.recipientPhone);
+            if (knownName) {
+              item.recipientName = knownName;
+            }
+          }
+        });
+      }
 
       ResponseHelper.success(res, items, {
         page,
@@ -283,32 +316,56 @@ export class MessageController {
 
       // 1. Check if token is an Application API Key (e.g. app_live_...)
       if (rawToken.startsWith('app_live_')) {
-        const app = await ApplicationModel.findOne({
-          apiKey: rawToken,
-          isActive: true,
+        const activeTenants = await TenantModel.find({
+          status: 'active',
           isDeleted: { $ne: true }
-        });
+        })
+          .select('_id keyword slug dbName')
+          .lean();
 
-        if (!app) {
+        const matches = await Promise.all(
+          activeTenants.map(async (t) => {
+            const scopedAppModel = getScopedModel(ApplicationModel, t.dbName);
+            const candidate = await scopedAppModel
+              .findOne({
+                apiKey: rawToken,
+                isActive: true,
+                isDeleted: { $ne: true }
+              })
+              .select('appId name')
+              .lean();
+            return candidate ? { app: candidate, tenant: t } : null;
+          })
+        );
+
+        const foundMatch = matches.find(Boolean);
+        const matchedApp = foundMatch?.app || null;
+        const matchedTenant = foundMatch?.tenant || null;
+
+        if (!matchedApp || !matchedTenant) {
           throw new UnauthorizedError('Invalid, inactive, or revoked Application API Key.');
         }
 
         // Verify target applicationId matches the key's application
-        if (req.body.applicationId && req.body.applicationId !== app.appId) {
-          throw new ForbiddenError(`API Key belongs to "${app.appId}". Cannot dispatch for "${req.body.applicationId}".`);
+        if (req.body.applicationId && req.body.applicationId !== matchedApp.appId) {
+          throw new ForbiddenError(
+            `API Key belongs to "${matchedApp.appId}". Cannot dispatch for "${req.body.applicationId}".`
+          );
         }
 
-        req.body.applicationId = app.appId;
+        req.body.applicationId = matchedApp.appId;
 
         return await tenantContext.run(
           {
             requestId: (req.headers['x-request-id'] as string) || `req_api_${Date.now()}`,
-            tenantId: app.tenantId,
-            userId: `app_${app.appId}`,
+            tenantId: matchedTenant._id.toString(),
+            tenantSlug: matchedTenant.keyword || matchedTenant.slug,
+            dbName: matchedTenant.dbName,
+            userId: `app_${matchedApp.appId}`,
             userRole: 'APPLICATION_CLIENT'
           },
           async () => {
-            const result = await this.templateService.sendTemplateMessage(req.body);
+            const result = await this.templateService.sendTemplateMessage(req.body, undefined, 'API');
             ResponseHelper.success(res, result);
           }
         );
@@ -318,11 +375,23 @@ export class MessageController {
       const payload = verifyToken<AuthUserPayload>(rawToken, env.JWT_ACCESS_SECRET);
       req.user = payload;
 
-      const isSuper = payload.role === 'SUPER_ADMIN';
-      const allowedPool = isSuper ? undefined : payload.assignedApplications;
+      const allowedPool = resolveAllowedAppIds(payload);
 
-      const result = await this.templateService.sendTemplateMessage(req.body, allowedPool);
-      ResponseHelper.success(res, result);
+      return await tenantContext.run(
+        {
+          requestId: (req.headers['x-request-id'] as string) || `req_jwt_${Date.now()}`,
+          tenantId: payload.tenantId,
+          tenantSlug: payload.tenantSlug,
+          dbName: payload.dbName,
+          userId: payload.userId,
+          userRole: payload.role,
+          userEmail: payload.email
+        },
+        async () => {
+          const result = await this.templateService.sendTemplateMessage(req.body, allowedPool, 'API');
+          ResponseHelper.success(res, result);
+        }
+      );
     } catch (error) {
       next(error);
     }

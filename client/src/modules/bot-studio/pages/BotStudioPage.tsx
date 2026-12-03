@@ -11,7 +11,9 @@ import {
   MessageSquareCode,
   Layers,
   GitFork,
-  Building2
+  Building2,
+  Code2
+  // Smartphone 
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Swal from 'sweetalert2';
@@ -33,7 +35,7 @@ import {
   Pagination
 } from '../../../components/ui';
 import type { DropdownOption } from '../../../components/ui/Dropdown/Dropdown.types';
-import { EmptyState, PageHeader } from '../../../components/common';
+import { EmptyState, PageHeader, ApiIntegrationModal } from '../../../components/common';
 import { BotFlowBuilder } from '../components/BotFlowBuilder';
 
 export const BotStudioPage: React.FC = () => {
@@ -66,6 +68,8 @@ export const BotStudioPage: React.FC = () => {
   // Registered Applications lookup
   const [applications, setApplications] = useState<Application[]>([]);
   const [loadingApps, setLoadingApps] = useState(false);
+  const [apiCodeFlow, setApiCodeFlow] = useState<BotFlow | null>(null);
+  const [autoOpenSimulator, setAutoOpenSimulator] = useState(false);
 
   // Filters & Search state
   const [search, setSearch] = useState('');
@@ -270,15 +274,25 @@ export const BotStudioPage: React.FC = () => {
 
   // Action: Create New Flow (Switch to View B Canvas)
   const handleCreateFlow = () => {
+    setAutoOpenSimulator(false);
     setSelectedFlowForEdit(null);
     setViewMode('builder');
   };
 
   // Action: Edit Existing Flow (Switch to View B Canvas with flow data)
   const handleEditFlow = (flow: BotFlow) => {
+    setAutoOpenSimulator(false);
     setSelectedFlowForEdit(flow);
     setViewMode('builder');
   };
+
+  // Action: Quick Interactive Preview directly from Catalog Card (Hidden for now)
+  const handlePreviewFlow = (flow: BotFlow) => {
+    setSelectedFlowForEdit(flow);
+    setAutoOpenSimulator(true);
+    setViewMode('builder');
+  };
+  void handlePreviewFlow;
 
   // Action: 1-Click Toggle Active / Inactive Status with SweetAlert2 Confirmation
   const handleToggleFlowStatus = async (flow: BotFlow) => {
@@ -348,13 +362,21 @@ export const BotStudioPage: React.FC = () => {
     return (
       <div className="page-container" style={{ maxWidth: '1440px' }}>
         <BotFlowBuilder
+          key={selectedFlowForEdit?._id ?? 'new-flow'}
           initialFlow={selectedFlowForEdit}
           applications={applications}
+          autoOpenSimulator={autoOpenSimulator}
+          onOpenLinkedFlow={(flow) => {
+            setAutoOpenSimulator(false);
+            setSelectedFlowForEdit(flow);
+          }}
           onBack={() => {
+            setAutoOpenSimulator(false);
             setViewMode('catalog');
             setSelectedFlowForEdit(null);
           }}
           onSaved={() => {
+            setAutoOpenSimulator(false);
             setViewMode('catalog');
             setSelectedFlowForEdit(null);
             fetchFlows();
@@ -737,7 +759,15 @@ export const BotStudioPage: React.FC = () => {
                             icon={<Pencil size={14} />}
                             onClick={() => handleEditFlow(flow)}
                           >
-                            Edit Flow
+                          </Button>
+
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            icon={<Code2 size={14} />}
+                            onClick={() => setApiCodeFlow(flow)}
+                            title="View API Integration Code & Webhook Schema"
+                          >
                           </Button>
 
                           <Button
@@ -751,13 +781,22 @@ export const BotStudioPage: React.FC = () => {
                             onClick={() => handleToggleFlowStatus(flow)}
                             title={flow.isActive ? 'Deactivate Bot Flow' : 'Activate Bot Flow'}
                           >
-                            {flow.isActive ? 'Deactivate' : 'Activate'}
                           </Button>
                         </>
                       )}
                     </div>
 
-                    <div className="bot-flow-action-right">
+                    <div className="bot-flow-action-right" style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      {/* 
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        icon={<Smartphone size={14} />}
+                        onClick={() => handlePreviewFlow(flow)}
+                        title="Interactive Preview"
+                        aria-label="Interactive Preview"
+                      />
+                      */}
                       {isAuthorized && (
                         <Button
                           variant="ghost"
@@ -767,7 +806,6 @@ export const BotStudioPage: React.FC = () => {
                           onClick={() => handleDeleteFlow(flow)}
                           title="Delete Flow"
                         >
-                          Delete
                         </Button>
                       )}
                     </div>
@@ -798,6 +836,18 @@ export const BotStudioPage: React.FC = () => {
       )}
         </>
       )}
+
+      {/* Developer API & Live Bot Integration Modal */}
+      <ApiIntegrationModal
+        isOpen={Boolean(apiCodeFlow)}
+        onClose={() => setApiCodeFlow(null)}
+        flow={apiCodeFlow}
+        application={
+          apiCodeFlow
+            ? applications.find((a) => a.appId === apiCodeFlow.applicationId) || null
+            : null
+        }
+      />
     </div>
   );
 };

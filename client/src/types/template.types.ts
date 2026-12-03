@@ -10,14 +10,21 @@ export interface TemplateButton {
   example?: string[];
 }
 
+export interface TemplateNamedParamExample {
+  param_name: string;
+  example: string;
+}
+
 export interface TemplateComponent {
   type: 'HEADER' | 'BODY' | 'FOOTER' | 'BUTTONS' | 'CAROUSEL';
   format?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT' | 'LOCATION';
   text?: string;
   example?: {
     header_text?: string[];
+    header_text_named_params?: TemplateNamedParamExample[];
     header_handle?: string[];
     body_text?: string[][];
+    body_text_named_params?: TemplateNamedParamExample[];
   };
   buttons?: TemplateButton[];
   cards?: any[];
@@ -29,6 +36,7 @@ export interface Template {
   name: string;
   category: TemplateCategory;
   language: string;
+  parameterFormat?: 'POSITIONAL' | 'NAMED';
   status: TemplateStatus;
   components: TemplateComponent[];
   applicationId: string;

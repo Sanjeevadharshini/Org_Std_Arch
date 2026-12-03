@@ -20,14 +20,17 @@ import {
   Power,
   X,
   FilterX,
-  Building2
+  Building2,
+  Code2
 } from 'lucide-react';
 import { toast } from 'sonner';
 import Swal from 'sweetalert2';
 
 import { applicationService } from '../../../services/application.service';
+import { botFlowService } from '../../../services/bot-flow.service';
 import { authService } from '../../../services/auth.service';
 import { tenantService } from '../../../services/tenant.service';
+import type { BotFlow } from '../../../types/bot-flow.types';
 import { getErrorMessage, getApiFieldErrors } from '../../../services/api';
 import type {
   Application,
@@ -48,7 +51,7 @@ import {
   Pagination
 } from '../../../components/ui';
 import { StatCard } from '../../../components/data-display';
-import { EmptyState, PageHeader } from '../../../components/common';
+import { EmptyState, PageHeader, ApiIntegrationModal } from '../../../components/common';
 
 export const ApplicationListPage: React.FC = () => {
   const currentUser = authService.getCurrentUser();
@@ -151,6 +154,21 @@ export const ApplicationListPage: React.FC = () => {
   const [editCallbackUrlError, setEditCallbackUrlError] = useState<string | null>(null);
   const [editRateLimitError, setEditRateLimitError] = useState<string | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+
+  // API Integration Code Modal state
+  const [apiCodeApp, setApiCodeApp] = useState<Application | null>(null);
+  const [apiCodeFlows, setApiCodeFlows] = useState<BotFlow[]>([]);
+
+  const handleOpenApiCode = async (app: Application) => {
+    setApiCodeApp(app);
+    setApiCodeFlows([]);
+    try {
+      const res = await botFlowService.getBotFlows({ applicationId: app.appId, limit: 20 });
+      setApiCodeFlows(res.items || []);
+    } catch {
+      // Non-blocking: modal still shows Application credentials & schema
+    }
+  };
 
   // Read-only View Details modal state (for Tenant Admin & User)
   const { isOpen: isViewOpen, onOpen: onOpenView, onClose: onCloseView } = useDisclosure();
@@ -1103,6 +1121,15 @@ export const ApplicationListPage: React.FC = () => {
                             {isPinging ? 'Pinging...' : 'Ping Test'}
                           </Button>
 
+                          <button
+                            className="btn-icon"
+                            onClick={() => handleOpenApiCode(app)}
+                            title="API Integration Code & Bot Webhook Docs"
+                            style={{ color: 'var(--primary)' }}
+                          >
+                            <Code2 size={15} />
+                          </button>
+
                           {canManageApps ? (
                             <>
                               <button
@@ -1778,6 +1805,17 @@ export const ApplicationListPage: React.FC = () => {
           </div>
         )}
       </Modal>
+
+      {/* Developer API & Live Bot Integration Modal */}
+      <ApiIntegrationModal
+        isOpen={Boolean(apiCodeApp)}
+        onClose={() => {
+          setApiCodeApp(null);
+          setApiCodeFlows([]);
+        }}
+        application={apiCodeApp}
+        availableFlows={apiCodeFlows}
+      />
         </>
       )}
     </div>

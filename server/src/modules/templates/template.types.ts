@@ -10,14 +10,21 @@ export interface ITemplateButton {
   example?: string[];
 }
 
+export interface ITemplateNamedParamExample {
+  param_name: string;
+  example: string;
+}
+
 export interface ITemplateComponent {
   type: 'HEADER' | 'BODY' | 'FOOTER' | 'BUTTONS';
   format?: 'TEXT' | 'IMAGE' | 'VIDEO' | 'DOCUMENT' | 'LOCATION';
   text?: string;
   example?: {
     header_text?: string[];
+    header_text_named_params?: ITemplateNamedParamExample[];
     header_handle?: string[];
     body_text?: string[][];
+    body_text_named_params?: ITemplateNamedParamExample[];
   };
   buttons?: ITemplateButton[];
 }
@@ -29,6 +36,7 @@ export interface ITemplate {
   name: string;
   category: TemplateCategory;
   language: string;
+  parameterFormat?: 'POSITIONAL' | 'NAMED';
   status: TemplateStatus;
   components: ITemplateComponent[];
   applicationId: string; // 'ALL' or specific appId (legacy)
@@ -42,21 +50,28 @@ export interface ITemplate {
 export interface SendTemplateMessagePayload {
   applicationId: string;
   recipientPhone: string;
-  templateName: string;
+  templateName?: string;
+  templateId?: string;
   language?: string;
   variables?: Record<string, string>;
   headerMediaUrl?: string;
   headerText?: string;
   carouselCardMediaUrls?: string[];
+  carouselCardUrlParams?: string[];
+  carouselCardButtonPayloads?: string[];
   buttonUrlParam?: string;
 }
 
 export interface SendTemplateResponse {
   success: boolean;
+  requestId: string;
   wamid?: string;
   status: string;
+  applicationId: string;
   recipient: string;
   template: string;
+  templateId?: string;
+  source: 'PLAYGROUND' | 'API' | 'BOT';
   dispatchedAt: string;
   error?: string;
 }

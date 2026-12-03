@@ -22,11 +22,13 @@ import { toast } from 'sonner';
 
 import { messageService } from '../../../services/message.service';
 import { applicationService } from '../../../services/application.service';
+import { templateService } from '../../../services/template.service';
 import { authService } from '../../../services/auth.service';
 import { tenantService } from '../../../services/tenant.service';
 import { getErrorMessage } from '../../../services/api';
 import type { CustomerConversation, MessageLogItem, MessageLogStats } from '../../../types/message.types';
 import type { Application } from '../../../types/application.types';
+import type { Template } from '../../../types/template.types';
 import type { Tenant } from '../../../types/tenant.types';
 import { useDisclosure } from '../../../hooks';
 import { Button, Input, Dropdown, Badge, Skeleton, Modal, Pagination } from '../../../components/ui';
@@ -67,12 +69,14 @@ const computeIstDateRange = (
       hour12: true
     });
 
+  const endOfTodayMs = Date.UTC(y, m, d, 23, 59, 59, 999) - IST_OFFSET_MS;
+
   if (preset === 'TODAY') {
     const startMs = Date.UTC(y, m, d, 0, 0, 0, 0) - IST_OFFSET_MS;
     return {
       startDate: new Date(startMs).toISOString(),
-      endDate: new Date(nowMs).toISOString(),
-      label: `${fmtIst(startMs)} – ${fmtIst(nowMs)} (IST)`
+      endDate: new Date(endOfTodayMs).toISOString(),
+      label: `${fmtIst(startMs)} – ${fmtIst(endOfTodayMs)} (IST)`
     };
   }
 
@@ -80,8 +84,8 @@ const computeIstDateRange = (
     const startMs = Date.UTC(y, m, d - dayOfWeek, 0, 0, 0, 0) - IST_OFFSET_MS;
     return {
       startDate: new Date(startMs).toISOString(),
-      endDate: new Date(nowMs).toISOString(),
-      label: `${fmtIst(startMs)} – ${fmtIst(nowMs)} (IST)`
+      endDate: new Date(endOfTodayMs).toISOString(),
+      label: `${fmtIst(startMs)} – ${fmtIst(endOfTodayMs)} (IST)`
     };
   }
 
@@ -89,8 +93,8 @@ const computeIstDateRange = (
     const startMs = Date.UTC(y, m, 1, 0, 0, 0, 0) - IST_OFFSET_MS;
     return {
       startDate: new Date(startMs).toISOString(),
-      endDate: new Date(nowMs).toISOString(),
-      label: `${fmtIst(startMs)} – ${fmtIst(nowMs)} (IST)`
+      endDate: new Date(endOfTodayMs).toISOString(),
+      label: `${fmtIst(startMs)} – ${fmtIst(endOfTodayMs)} (IST)`
     };
   }
 
@@ -122,6 +126,7 @@ export const MessagesPage: React.FC = () => {
 
   const [logs, setLogs] = useState<MessageLogItem[]>([]);
   const [applications, setApplications] = useState<Application[]>([]);
+  const [templates, setTemplates] = useState<Template[]>([]);
   const [stats, setStats] = useState<MessageLogStats>({
     total: 0,
     sent: 0,
@@ -340,7 +345,15 @@ export const MessagesPage: React.FC = () => {
 
   useEffect(() => {
     fetchApplications();
-  }, [fetchApplications]);
+    if (isSuperAdmin && !selectedTenantId) {
+      setTemplates([]);
+      return;
+    }
+    templateService
+      .getTemplates({ limit: 100 })
+      .then((res) => setTemplates(res.items || []))
+      .catch(() => setTemplates([]));
+  }, [fetchApplications, isSuperAdmin, selectedTenantId]);
 
   const fetchMessages = useCallback(async () => {
     if (isSuperAdmin && !selectedTenantId) {
@@ -473,6 +486,7 @@ export const MessagesPage: React.FC = () => {
       { label: 'Broadcast', value: 'BROADCAST' },
       { label: 'Playground', value: 'PLAYGROUND' },
       { label: 'Developer API', value: 'API' },
+      { label: 'Bot Auto-Reply', value: 'BOT' },
       { label: 'Inbound Reply', value: 'INBOUND' }
     ],
     []
@@ -1225,56 +1239,199 @@ export const MessagesPage: React.FC = () => {
         title="Message Dispatch Details"
         size="md"
       >
-        {selectedLog && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '13px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: 'var(--text-muted)' }}>Recipient:</span>
-              <strong>{selectedLog.recipientName ?? 'N/A'} ({selectedLog.recipientPhone})</strong>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: 'var(--text-muted)' }}>Template:</span>
-              <code>{selectedLog.templateName}</code>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: 'var(--text-muted)' }}>Status:</span>
-              {getStatusBadge(selectedLog.status)}
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
-              <span style={{ color: 'var(--text-muted)' }}>Meta WAMID:</span>
-              <code style={{ wordBreak: 'break-all', textAlign: 'right' }}>{selectedLog.wamid ?? 'N/A'}</code>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: 'var(--text-muted)' }}>Sent At:</span>
-              <span>{selectedLog.sentAt ? new Date(selectedLog.sentAt).toLocaleString() : 'N/A'}</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: 'var(--text-muted)' }}>Delivered At:</span>
-              <span>{selectedLog.deliveredAt ? new Date(selectedLog.deliveredAt).toLocaleString() : 'N/A'}</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ color: 'var(--text-muted)' }}>Read At:</span>
-              <span>{selectedLog.readAt ? new Date(selectedLog.readAt).toLocaleString() : 'N/A'}</span>
-            </div>
-            {selectedLog.failureReason && (
-              <div
-                style={{
-                  padding: '10px 12px',
-                  borderRadius: '8px',
-                  backgroundColor: 'var(--table-header-bg)',
-                  border: '1px solid var(--danger)',
-                  color: 'var(--danger)'
-                }}
-              >
-                <strong>Failure Reason:</strong> {selectedLog.failureReason}
+        {selectedLog && (() => {
+          const matchedTpl = templates.find((t) => t.name === selectedLog.templateName);
+          const tplHeader = matchedTpl?.components?.find((c) => c.type === 'HEADER');
+          const tplBody = matchedTpl?.components?.find((c) => c.type === 'BODY');
+          const tplFooter = matchedTpl?.components?.find((c) => c.type === 'FOOTER');
+          const tplButtons = matchedTpl?.components?.find((c) => c.type === 'BUTTONS')?.buttons || [];
+
+          const varsMap = selectedLog.variables || {};
+          const interpolateText = (raw?: string) => {
+            if (!raw) return '';
+            return raw.replace(/\{\{([a-zA-Z0-9_-]+)\}\}/g, (match, key) =>
+              varsMap[key] !== undefined && String(varsMap[key]).trim() !== ''
+                ? String(varsMap[key])
+                : match
+            );
+          };
+
+          const resolvedHeaderMedia =
+            selectedLog.headerContent && /^https?:\/\//i.test(selectedLog.headerContent)
+              ? selectedLog.headerContent
+              : tplHeader?.example?.header_handle?.[0] && /^https?:\/\//i.test(tplHeader.example.header_handle[0])
+                ? tplHeader.example.header_handle[0]
+                : undefined;
+
+          let resolvedHeaderText = '';
+          if (selectedLog.headerContent && !/^https?:\/\//i.test(selectedLog.headerContent)) {
+            if (tplHeader?.format === 'TEXT' && tplHeader.text && /\{\{\d+\}\}/.test(tplHeader.text)) {
+              resolvedHeaderText = tplHeader.text.replace(/\{\{\d+\}\}/g, selectedLog.headerContent);
+            } else {
+              resolvedHeaderText = selectedLog.headerContent;
+            }
+          } else if (tplHeader?.format === 'TEXT' && tplHeader.text) {
+            resolvedHeaderText = interpolateText(tplHeader.text);
+          }
+
+          const resolvedBodyText =
+            selectedLog.textBody || interpolateText(tplBody?.text || '');
+          const resolvedFooterText = tplFooter?.text || '';
+          const timeLabel = selectedLog.sentAt
+            ? new Date(selectedLog.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : new Date(selectedLog.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '13px' }}>
+              {/* Actual WhatsApp Bubble Preview */}
+              {(resolvedBodyText || resolvedHeaderMedia || resolvedHeaderText) && (
+                <div
+                  style={{
+                    padding: '14px',
+                    borderRadius: '12px',
+                    backgroundColor: 'var(--bg-page)',
+                    border: '1px solid var(--border)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                    <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                      WhatsApp Message Preview
+                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <Badge variant={selectedLog.direction === 'INBOUND' ? 'info' : 'primary'} size="sm">
+                        {selectedLog.direction === 'INBOUND' ? 'Customer Inbound' : 'Outbound'}
+                      </Badge>
+                      {selectedLog.source && (
+                        <Badge variant="neutral" size="sm">
+                          {selectedLog.source}
+                        </Badge>
+                      )}
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      alignSelf: selectedLog.direction === 'INBOUND' ? 'flex-start' : 'flex-end',
+                      width: '100%',
+                      maxWidth: '380px',
+                      backgroundColor: 'var(--bg-surface)',
+                      border: '1px solid var(--border)',
+                      borderRadius: '10px',
+                      overflow: 'hidden',
+                      boxShadow: 'var(--card-shadow)'
+                    }}
+                  >
+                    {resolvedHeaderMedia && (
+                      <img
+                        src={resolvedHeaderMedia}
+                        alt="Message header media"
+                        style={{
+                          maxHeight: '190px',
+                          width: '100%',
+                          objectFit: 'cover',
+                          display: 'block'
+                        }}
+                      />
+                    )}
+
+                    <div style={{ padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      {resolvedHeaderText && (
+                        <div style={{ fontWeight: 700, fontSize: '13.5px', color: 'var(--text-primary)' }}>
+                          {resolvedHeaderText}
+                        </div>
+                      )}
+
+                      {resolvedBodyText && (
+                        <div style={{ color: 'var(--text-primary)', lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>
+                          {resolvedBodyText}
+                        </div>
+                      )}
+
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginTop: '2px' }}>
+                        <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                          {resolvedFooterText}
+                        </span>
+                        <span style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginLeft: 'auto' }}>
+                          {timeLabel}
+                        </span>
+                      </div>
+                    </div>
+
+                    {tplButtons.length > 0 && selectedLog.direction !== 'INBOUND' && (
+                      <div style={{ borderTop: '1px solid var(--border)' }}>
+                        {tplButtons.map((btn, idx) => (
+                          <div
+                            key={idx}
+                            style={{
+                              padding: '8px 12px',
+                              textAlign: 'center',
+                              fontSize: '12.5px',
+                              fontWeight: 600,
+                              color: 'var(--primary)',
+                              borderTop: idx > 0 ? '1px solid var(--border)' : 'none'
+                            }}
+                          >
+                            {btn.text}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Recipient:</span>
+                <strong>{selectedLog.recipientName ?? 'N/A'} ({selectedLog.recipientPhone})</strong>
               </div>
-            )}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '8px' }}>
-              <Button variant="outline" onClick={onCloseDetail}>
-                Close
-              </Button>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Template:</span>
+                <code>{selectedLog.templateName}</code>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Status:</span>
+                {getStatusBadge(selectedLog.status)}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Meta WAMID:</span>
+                <code style={{ wordBreak: 'break-all', textAlign: 'right' }}>{selectedLog.wamid ?? 'N/A'}</code>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Sent At:</span>
+                <span>{selectedLog.sentAt ? new Date(selectedLog.sentAt).toLocaleString() : 'N/A'}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Delivered At:</span>
+                <span>{selectedLog.deliveredAt ? new Date(selectedLog.deliveredAt).toLocaleString() : 'N/A'}</span>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span style={{ color: 'var(--text-muted)' }}>Read At:</span>
+                <span>{selectedLog.readAt ? new Date(selectedLog.readAt).toLocaleString() : 'N/A'}</span>
+              </div>
+              {selectedLog.failureReason && (
+                <div
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '8px',
+                    backgroundColor: 'var(--table-header-bg)',
+                    border: '1px solid var(--danger)',
+                    color: 'var(--danger)'
+                  }}
+                >
+                  <strong>Failure Reason:</strong> {selectedLog.failureReason}
+                </div>
+              )}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '8px' }}>
+                <Button variant="outline" onClick={onCloseDetail}>
+                  Close
+                </Button>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
       </Modal>
     </div>
   );

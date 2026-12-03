@@ -22,16 +22,23 @@ export const subTemplateButtonSchema: z.ZodType<any> = z.lazy(() =>
 );
 
 export const subTemplateSchema: z.ZodType<any> = z.lazy(() =>
-  z.object({
-    headerType: z.enum(['NONE', 'TEXT', 'IMAGE', 'VIDEO', 'DOCUMENT']).default('NONE'),
-    headerText: z.string().max(60).optional(),
-    headerMediaUrl: z.string().url().optional().or(z.literal('')),
-    bodyText: z.string().min(1, 'Body text is required').max(1024, 'Body text cannot exceed 1024 characters'),
-    footerText: z.string().max(60).optional(),
-    childButtons: z.array(subTemplateButtonSchema).max(3).default([]),
-    variables: z.array(z.string()).default([]),
-    sampleVariables: z.record(z.string()).optional().default({})
-  })
+  z
+    .object({
+      headerType: z.enum(['NONE', 'TEXT', 'IMAGE', 'VIDEO', 'DOCUMENT']).default('NONE'),
+      headerText: z.string().max(60).optional(),
+      headerMediaUrl: z.string().url().optional().or(z.literal('')),
+      bodyText: z.string().max(1024, 'Body text cannot exceed 1024 characters').optional().default(''),
+      footerText: z.string().max(60).optional(),
+      linkedTemplateName: z.string().optional().or(z.literal('')),
+      linkedFlowId: z.string().optional().or(z.literal('')),
+      childButtons: z.array(subTemplateButtonSchema).max(3).default([]),
+      variables: z.array(z.string()).default([]),
+      sampleVariables: z.record(z.string()).optional().default({})
+    })
+    .refine((data) => Boolean(data.linkedTemplateName?.trim() || data.bodyText?.trim()), {
+      message: 'Either body text or a linked Meta template is required',
+      path: ['bodyText']
+    })
 );
 
 export const botFlowButtonSchema = z.object({
